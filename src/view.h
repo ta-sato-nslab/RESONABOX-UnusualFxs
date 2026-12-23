@@ -256,6 +256,33 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
     }
 }
 
+inline void draw_tuner_chrome(resona_ui *u, const View &v) {
+    const uint16_t dark = RESONA_RGB(16, 22, 30);
+    const uint16_t white = RESONA_RGB(244, 246, 240);
+    const uint16_t muted = RESONA_RGB(151, 166, 177);
+    const uint16_t accent = rgb565(kTunerColor);
+    const uint16_t hdr_title = v.locked ? blend_rgb565(white, dark, 45) : white;
+    const uint16_t hdr_right = v.locked ? blend_rgb565(accent, dark, 45) : accent;
+    const uint16_t row_fg = v.locked ? blend_rgb565(white, dark, 45) : white;
+    const uint16_t row_muted = v.locked ? blend_rgb565(muted, dark, 45) : muted;
+
+    // Paint top header strip (y = 0..32) without touching strobe area (y = 33..147).
+    view_rect(u, 0, 0, 320, 33, dark);
+    view_rect(u, 0, 0, 320, 3, hdr_right);
+    view_text(u, 8, 9, 2, hdr_title, "TUNER", 12);
+    if (v.locked) draw_locked_badge(u, 108, 13, dark, white);
+    if (v.tuner_reference) {
+        const int ref_x = 306 - resona_ui_text_width(2, v.tuner_reference);
+        view_text(u, ref_x, 9, 2, hdr_right, v.tuner_reference, 14);
+    }
+    view_rect(u, 8, 31, 304, 1, row_muted);
+
+    // Paint bottom footer strip (y = 148..171).
+    view_rect(u, 0, 148, 320, 24, dark);
+    view_rect(u, 0, 148, 320, 1, row_muted);
+    view_text(u, 8, 156, 1, row_fg, "MUTED   E2 TURN A4 / PRESS EXIT", 51);
+}
+
 inline void draw_view(resona_ui *u, const View &v) {
     const uint16_t dark = RESONA_RGB(16, 22, 30);
     const uint16_t white = RESONA_RGB(244, 246, 240);
@@ -271,6 +298,12 @@ inline void draw_view(resona_ui *u, const View &v) {
 
     if (v.page == Page::Chain) {
         draw_chain_view(u, v, upper_name);
+        return;
+    }
+
+    if (v.page == Page::Tuner) {
+        view_rect(u, 0, 0, 320, 172, dark);
+        draw_tuner_chrome(u, v);
         return;
     }
 

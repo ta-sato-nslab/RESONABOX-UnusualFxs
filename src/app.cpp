@@ -1043,7 +1043,7 @@ void frame(void *memory, uint32_t elapsed_ms)
     char reference[16]{};
     if (tuning) {
         const int freq = s.settings.a4_tenths;
-        s.p->format(reference, sizeof(reference), "A4 %d.%dHz", freq / 10, freq % 10);
+        s.p->format(reference, sizeof(reference), "A4 %d.%dHZ", freq / 10, freq % 10);
         v.tuner_reference = reference;
     }
     if (s.page == Page::Effect || s.page == Page::Chain) {
@@ -1158,8 +1158,13 @@ void frame(void *memory, uint32_t elapsed_ms)
         }
     }
 
-    draw_view(ui, v);
-    if (tuning && s.ready) s.p->program_effect_screen_draw(0, 1);
+    if (tuning && s.ready) {
+        view_rect(ui, 0, 0, 320, 172, RESONA_RGB(16, 22, 30));
+        s.p->program_effect_screen_draw(0, 1);
+        draw_tuner_chrome(ui, v);
+    } else {
+        draw_view(ui, v);
+    }
     s.p->screen_present(0, 0, 320, 172);
 }
 

@@ -85,8 +85,16 @@ int set_param(uint32_t effect, uint32_t index, float value)
     return RESONA_OK;
 }
 int enable(uint32_t enabled) { (void)enabled; return RESONA_OK; }
+int draw_effect_seq{};
+int draw_seq{};
+int tuner_ref_seq{};
+uint32_t tuner_ref_scale{};
+int32_t tuner_ref_x{};
+int32_t tuner_ref_y{};
+uint16_t tuner_ref_color{};
 int draw_effect(uint32_t, uint32_t)
 {
+    draw_effect_seq = ++draw_seq;
     if (meter_fixture) {
         auto *words = display + 320 * kTelemetryY;
         words[0] = kTelemetryMagic;
@@ -157,7 +165,7 @@ int write_store(uint32_t offset, const void *src, uint32_t size)
     ++store_writes;
     return RESONA_OK;
 }
-void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const char *value)
+void draw_text(void *, int32_t x, int32_t y, uint32_t scale, uint16_t color, const char *value)
 {
     if (std::strcmp(value, "NOW -6.0 st") == 0) shows_bend = true;
     if (std::strcmp(value, "3.0 s") == 0) saw_fb_rise_30s = true;
@@ -174,7 +182,16 @@ void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const cha
         last_locked_color = color;
     }
     if (x == 8 && y == 9) std::snprintf(title_text, sizeof(title_text), "%s", value);
-    if ((x == 234 && y == 13) || (x >= 160 && y == 9)) std::snprintf(header_text, sizeof(header_text), "%s", value);
+    if ((x == 234 && y == 13) || (x >= 160 && y == 9)) {
+        std::snprintf(header_text, sizeof(header_text), "%s", value);
+        if (x >= 160 && y == 9) {
+            tuner_ref_seq = ++draw_seq;
+            tuner_ref_scale = scale;
+            tuner_ref_x = x;
+            tuner_ref_y = y;
+            tuner_ref_color = color;
+        }
+    }
     if (x == 17) {
         std::snprintf(last_row_text, sizeof(last_row_text), "%s", value);
         last_row_color = color;
@@ -330,12 +347,16 @@ void test_v1_migration_and_tuner(const resona_app *app, void *state, resona_plat
     // Tuner A4 reference adjust & v2 save/reload
     select_menu(app, state, kEffectCount); // Tuner
     assert(performance_value == tuner_code(4400));
+    draw_effect_seq = tuner_ref_seq = 0;
     app->frame(state, 1);
-    assert(std::strstr(header_text, "440.0"));
+    assert(std::strcmp(header_text, "A4 440.0HZ") == 0);
+    assert(draw_effect_seq > 0 && tuner_ref_seq > draw_effect_seq); // Chrome drawn AFTER DSP draw!
+    assert(tuner_ref_scale == 2 && tuner_ref_x >= 180 && tuner_ref_y == 9);
+    assert(tuner_ref_color == RESONA_RGB(244, 246, 240));
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 1, 1000);
     assert(performance_value == tuner_code(4401));
     app->frame(state, 1);
-    assert(std::strstr(header_text, "440.1"));
+    assert(std::strcmp(header_text, "A4 440.1HZ") == 0);
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, -1, 1200);
     assert(performance_value == tuner_code(4400));
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 1000, 1400);
