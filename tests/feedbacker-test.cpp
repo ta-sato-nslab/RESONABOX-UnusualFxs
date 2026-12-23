@@ -19,13 +19,13 @@ int main() {
         assert(fb.envelope() == 0.0f);
     }
 
-    // 2. Silence safety: even at 100% feedback & drive, silence stays silent (no runaway howl).
+    // 2. Silence safety: even at 100% feedback & drive, pure silence for 3s stays silent (no phantom howl).
     {
         Feedbacker fb;
         fb.reset(kSr);
         fb.configure(100.0f, 80.0f, 100.0f, 100.0f, 50.0f, 100.0f, 100.0f);
         float max_abs = 0.0f;
-        for (int i = 0; i < 48000; ++i) {
+        for (int i = 0; i < 144000; ++i) { // 3.0 s
             const float y = fb.process(0.0f, true);
             assert(std::isfinite(y));
             if (std::fabs(y) > max_abs) max_abs = std::fabs(y);
@@ -33,33 +33,43 @@ int main() {
         assert(max_abs < 1e-4f);
     }
 
-    // 3. Acoustic feedback bloom on a plucked/sustained guitar note & bounded output.
+    // 3. Real-world guitar scenario with defaults (Feedback=60%, Rise=3.0s, Mix=75%):
+    //    0.35s guitar-like tone burst (amp 0.25), then 3.5s silence while active=true.
+    //    Output at t = 3.0..3.5s must be strongly sustained (no fading out / 尻つぼみ),
+    //    and releasing (active=false) decays cleanly over Return (350 ms).
     {
         Feedbacker fb;
         fb.reset(kSr);
-        fb.configure(90.0f, 65.0f, 140.0f, 60.0f, 200.0f, 200.0f, 100.0f);
-        float tail_energy = 0.0f;
-        for (int i = 0; i < 48000; ++i) {
-            // 0.3s note excitation, then silence while feedbacker stays active
-            const float x = (i < 14400)
-                ? 0.35f * std::sin(6.2831853f * 220.0f * float(i) / kSr)
+        fb.configure(60.0f, 55.0f, 160.0f, 45.0f, 3000.0f, 350.0f, 75.0f);
+        const int burst_samples = int(0.35f * kSr);
+        const int total_on = int(3.85f * kSr); // 0.35s burst + 3.5s silence
+        const int measure_start = int(3.35f * kSr); // t = 3.0..3.5s into silence
+        double sum_sq = 0.0;
+        int measure_count = 0;
+        for (int i = 0; i < total_on; ++i) {
+            const float x = (i < burst_samples)
+                ? 0.25f * std::sin(6.2831853f * 330.0f * float(i) / kSr)
                 : 0.0f;
             const float y = fb.process(x, true);
             assert(std::isfinite(y) && y >= -8.0f && y <= 8.0f);
-            if (i >= 15000 && i < 20000) {
-                tail_energy += y * y;
+            if (i >= measure_start) {
+                sum_sq += double(y) * double(y);
+                ++measure_count;
             }
         }
-        // Should sustain resonant bloom after excitation stops.
-        assert(tail_energy > 0.5f);
+        const double rms = std::sqrt(sum_sq / double(measure_count));
+        assert(rms > 0.20 && rms < 0.95);
         assert(fb.envelope() == 1.0f);
 
-        // Release returns smoothly to 0.
-        for (int i = 0; i < 12000; ++i) {
+        // Release returns smoothly to 0 over Return (350 ms = 16800 samples).
+        float end_max = 0.0f;
+        for (int i = 0; i < 24000; ++i) {
             const float y = fb.process(0.0f, false);
             assert(std::isfinite(y) && y >= -8.0f && y <= 8.0f);
+            if (i >= 20000 && std::fabs(y) > end_max) end_max = std::fabs(y);
         }
         assert(fb.envelope() == 0.0f);
+        assert(end_max < 1e-4f);
     }
 
     // 4. Long rise time (10.0 s = 10000 ms) ramps smoothly at 0.1/s (5.0 s -> 0.5).

@@ -53,10 +53,13 @@ public:
         const float f_ms = clampf(return_ms, 50.0f, 2000.0f);
         mix_ = clampf(mix_percent, 0.0f, 100.0f) * 0.01f;
 
-        // Feedback gain range: gentle resonance at 0% up to strong bloom at 100%.
-        fb_gain_ = 0.25f + 0.78f * fb;
-        drive_gain_ = 1.0f + 4.5f * drv;
-        drive_makeup_ = 1.0f / (1.0f + 0.55f * drv);
+        // Feedback gain range:
+        //   0%   -> ~0.65 (subtle warm resonance)
+        //   60%  -> ~1.12 (self-sustaining bloom in passband)
+        //   100% -> ~1.43 (aggressive amp feedback)
+        fb_gain_ = 0.65f + 0.78f * fb;
+        drive_gain_ = 1.0f + 3.0f * drv;
+        drive_makeup_ = 1.0f / (0.65f + 0.35f * drive_gain_);
 
         // 1-pole HPF coefficient for Low Cut.
         const float wc_hp = 2.0f * RESONA_PI * lc / rate_;
@@ -132,10 +135,15 @@ public:
         loop_env_ += (loop_mag > loop_env_ ? loop_atk_ : loop_rel_) * (loop_mag - loop_env_);
         if (loop_env_ < 1.0e-12f) loop_env_ = 0.0f;
 
-        // Silence gate: below ~-74 dB input, cap feedback well below self-oscillation.
-        float gate = in_env_ * 5000.0f;
+        // Energy-latched silence guard: suppress self-oscillation only when BOTH
+        // input and loop are at the silence floor, so real guitar notes latch and
+        // sustain indefinitely after the dry string decays, while pure silence stays quiet.
+        const float energy = in_env_ > loop_env_ ? in_env_ : loop_env_;
+        float gate = energy * 2000.0f;
         if (gate > 1.0f) gate = 1.0f;
-        const float eff_fb = fb_gain_ * env_ * (0.45f + 0.55f * gate) / (1.0f + 1.15f * loop_env_);
+        // Catch & sustain loop energy immediately on ON while env_ swells audible bloom over Rise.
+        const float loop_catch = active ? (0.94f + 0.06f * env_) : (0.55f + 0.45f * env_);
+        const float eff_fb = fb_gain_ * loop_catch * (0.45f + 0.55f * gate) / (1.0f + 0.12f * loop_env_);
 
         // 3x3 orthogonal Householder mixing matrix for rich acoustic resonance.
         const float householder = 0.6666667f * (d[0] + d[1] + d[2]);
@@ -163,9 +171,10 @@ public:
             wet_sum += sat;
         }
 
-        const float fb_out = fast_tanh(wet_sum * 0.55f) * 1.15f;
-        const float blend = wet_ * mix_ * (0.15f + 0.85f * env_);
-        float out = input + blend * (fb_out - input);
+        // Parallel-biased Mix: swell feedback bloom on top without hollowing out dry guitar core.
+        const float fb_out = fast_tanh(wet_sum * 0.42f) * 0.85f;
+        const float blend = wet_ * mix_ * env_;
+        float out = input * (1.0f - 0.30f * blend) + fb_out * blend;
         return clampf(out, -8.0f, 8.0f);
     }
 
