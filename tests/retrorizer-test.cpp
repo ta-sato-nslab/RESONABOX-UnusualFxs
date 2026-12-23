@@ -198,14 +198,60 @@ int main() {
         check(max_step < 0.20f, "dropout dips are smooth without clicks");
     }
 
-    // 8. NaN / Inf / extreme amplitude resilience across all band presets.
+    // 8. Off Time (off_time_ms == 0 fast off vs off_time_ms > 0 smooth gradual release) + clean non-warbly default.
+    {
+        Retrorizer r;
+        r.reset(kFs);
+        // Clean simple lo-fi default: Band=Radio(1), LowCut=300, HighCut=3200, Drive=25, Crush=0, Warble=0, Dropout=0, Mix=100, OffTime=0
+        r.configure(Retrorizer::kBandRadio, 300.0f, 3200.0f, 25.0f, 0.0f, 0.0f, 1.5f, 0.0f, 100.0f, 0.0f);
+        check(r.progress() == 0.0f, "initial progress is 0");
+        for (int i = 0; i < 480; ++i) {
+            r.process(0.5f * std::sin(kTwoPi * 1000.0f * (float(i) / kFs)), true);
+        }
+        check(r.progress() > 0.999f, "progress reaches 1.0 after 5ms ON");
+
+        // Verify steady, non-warbly periodic output (two consecutive periods of 1 kHz = 48 samples match closely).
+        float period_a[48]{};
+        float period_b[48]{};
+        for (int i = 0; i < 4800; ++i) {
+            const float x = 0.5f * std::sin(kTwoPi * 1000.0f * (float(i) / kFs));
+            const float y = r.process(x, true);
+            if (i >= 4800 - 96 && i < 4800 - 48) period_a[i - (4800 - 96)] = y;
+            if (i >= 4800 - 48) period_b[i - (4800 - 48)] = y;
+        }
+        float max_period_diff = 0.0f;
+        for (int i = 0; i < 48; ++i) {
+            const float d = std::fabs(period_a[i] - period_b[i]);
+            if (d > max_period_diff) max_period_diff = d;
+        }
+        check(max_period_diff < 1e-3f, "clean non-warbly default has zero pitch wobble or dropouts");
+
+        // Fast OFF (off_time_ms = 0): drops to 0 within ~5 ms (240 samples).
+        for (int i = 0; i < 300; ++i) r.process(0.0f, false);
+        check(r.progress() == 0.0f, "off_time_ms=0 returns to 0 rapidly");
+
+        // Gradual OFF (off_time_ms = 500 ms = 24000 samples): linear fade of progress() and mix back to dry.
+        r.configure(Retrorizer::kBandRadio, 300.0f, 3200.0f, 25.0f, 0.0f, 0.0f, 1.5f, 0.0f, 100.0f, 500.0f);
+        for (int i = 0; i < 480; ++i) r.process(0.5f, true);
+        check(r.progress() > 0.999f, "active progress is 1.0 before gradual off");
+
+        for (int i = 0; i < 12000; ++i) r.process(0.5f, false); // 250 ms = half of 500 ms
+        check(std::fabs(r.progress() - 0.5f) < 0.01f, "off_time_ms=500ms is at ~0.5 progress at 250ms");
+
+        for (int i = 0; i < 12100; ++i) r.process(0.5f, false); // > 500 ms total
+        check(r.progress() == 0.0f, "off_time_ms=500ms reaches 0.0 cleanly");
+        const float dry_check = r.process(0.42f, false);
+        check(std::fabs(dry_check - 0.42f) < 1e-6f, "gradual off returns to exact dry at 0");
+    }
+
+    // 9. NaN / Inf / extreme amplitude resilience across all band presets.
     {
         const float nan_v = std::numeric_limits<float>::quiet_NaN();
         const float inf_v = std::numeric_limits<float>::infinity();
         for (int band = 0; band < 4; ++band) {
             Retrorizer r;
             r.reset(kFs);
-            r.configure(band, 1200.0f, 800.0f, 100.0f, 100.0f, 100.0f, 8.0f, 100.0f, 100.0f);
+            r.configure(band, 1200.0f, 800.0f, 100.0f, 100.0f, 100.0f, 8.0f, 100.0f, 100.0f, 250.0f);
             for (int i = 0; i < 4000; ++i) {
                 float x = 0.5f * std::sin(float(i) * 0.07f);
                 if (i % 701 == 0) x = nan_v;

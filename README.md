@@ -76,11 +76,11 @@ Amp-like sympathetic feedback model with 3 prime delay lines, in-loop tone shapi
 
 | Parameter | Range | Default |
 |---|---|---|
-| Feedback | 0 – 100 % | 65 % |
+| Feedback | 0 – 100 % | 60 % |
 | Tone | 0 – 100 % | 55 % |
 | Low Cut | 80 – 600 Hz | 160 Hz |
 | Drive | 0 – 100 % | 45 % |
-| Rise | 50 – 4,000 ms | 600 ms |
+| Rise | 0.1 – 10.0 s | 3.0 s |
 | Return | 50 – 2,000 ms | 350 ms |
 | Mix | 0 – 100 % | 75 % |
 | Level | -24 – +12 dB | 0 dB |
@@ -121,7 +121,7 @@ Momentary micro-looper and chord freezer with speed pitch-shift, jitter, and fee
 | Length | 10 – 500 ms (Clock = ms) | 125 ms |
 | Speed | -12 – +12 st | 0 st |
 | Jitter | 0 – 100 % | 0 % |
-| Decay | 0 – 100 % | 15 % |
+| Decay | 0 – 100 % | 100 % |
 | Mix | 0 – 100 % | 100 % |
 | Level | -24 – +12 dB | 0 dB |
 
@@ -133,23 +133,24 @@ Momentary micro-looper and chord freezer with speed pitch-shift, jitter, and fee
 | Pattern | 1/32, 1/16, 1/8, Syncopation, Gallop, Break | 1/16 |
 | Clock | BPM / ms | BPM |
 | BPM | 40 – 300 (Clock = BPM) | 120 |
-| Step | 10 – 2,000 ms (Clock = ms) | 125 ms |
+| Time | 10 – 2,000 ms (Clock = ms, 1/4-note duration) | 500 ms |
 | Level | -24 – +12 dB | 0 dB |
 
 ### 6. Retrorizer (Radio / Lo-Fi + Tape Warble)
-Band-limited radio/phone voice, asymmetric saturation, bit/sample-rate crush, dual-LFO wow & flutter tape warble, and subtle tape dropouts.
+Band-limited radio/phone voice, asymmetric saturation, bit/sample-rate crush, optional dual-LFO wow & flutter tape warble, subtle tape dropouts, and smooth `Off Time` fade-out to dry with real-time yellow fill animation.
 
 | Parameter | Range | Default |
 |---|---|---|
 | Band | Wide / Radio / Phone / Lo-Fi | Radio |
 | Low Cut | 60 – 1,200 Hz | 300 Hz |
 | High Cut | 800 – 12,000 Hz | 3,200 Hz |
-| Drive | 0 – 100 % | 35 % |
-| Crush | 0 – 100 % | 20 % |
-| Warble | 0 – 100 % | 25 % |
-| Rate | 0.2 – 8.0 Hz | 1.8 Hz |
-| Dropout | 0 – 100 % | 10 % |
+| Drive | 0 – 100 % | 25 % |
+| Crush | 0 – 100 % | 0 % |
+| Warble | 0 – 100 % | 0 % |
+| Rate | 0.2 – 8.0 Hz | 1.5 Hz |
+| Dropout | 0 – 100 % | 0 % |
 | Mix | 0 – 100 % | 100 % |
+| Off Time | OFF (0) / 1 – 4,000 ms | OFF |
 | Level | -24 – +12 dB | 0 dB |
 
 ### 7. Tape Stop

@@ -53,13 +53,11 @@ public:
 
 private:
     void update_increment() {
-        double seconds;
-        if (direct_ms_) {
-            seconds = static_cast<double>(step_ms_) * 0.001;
-        } else {
-            const double divisions = pattern_ == 0 ? 8.0 : (pattern_ == 2 ? 2.0 : 4.0);
-            seconds = 60.0 / (static_cast<double>(bpm_) * divisions);
-        }
+        const double divisions = pattern_ == 0 ? 8.0 : (pattern_ == 2 ? 2.0 : 4.0);
+        const double beat_seconds = direct_ms_
+            ? static_cast<double>(step_ms_) * 0.001
+            : 60.0 / static_cast<double>(bpm_);
+        const double seconds = beat_seconds / divisions;
         increment_ = 1.0 / (seconds * sample_rate_);
     }
 

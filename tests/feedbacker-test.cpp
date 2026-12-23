@@ -62,7 +62,18 @@ int main() {
         assert(fb.envelope() == 0.0f);
     }
 
-    // 4. NaN / Inf / extreme input resilience.
+    // 4. Long rise time (10.0 s = 10000 ms) ramps smoothly at 0.1/s (5.0 s -> 0.5).
+    {
+        Feedbacker fb;
+        fb.reset(kSr);
+        fb.configure(60.0f, 55.0f, 160.0f, 45.0f, 10000.0f, 350.0f, 75.0f);
+        for (int i = 0; i < 240000; ++i) { // 5.0 s @ 48 kHz
+            fb.process(0.0f, true);
+        }
+        assert(std::fabs(fb.envelope() - 0.5f) < 0.01f);
+    }
+
+    // 5. NaN / Inf / extreme input resilience.
     {
         Feedbacker fb;
         fb.reset(kSr);

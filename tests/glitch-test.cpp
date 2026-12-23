@@ -82,15 +82,41 @@ int main() {
         for (int i = 0; i < 12000; ++i) {
             g.process(0.5f * std::sin(kTwoPi * 400.0f * (float(i) / kFs)), false);
         }
-        // Hold active for 2 seconds with silent input; decay=100% must sustain strongly.
+        // Hold active for 2 seconds with silent input; decay=100% must sustain strongly with zero fadeout.
+        float early_buf[2400]{};
         float late_buf[2400]{};
         for (int i = 0; i < 96000; ++i) {
             const float y = g.process(0.0f, true);
             check(std::isfinite(y) && std::fabs(y) <= 8.0f, "repeat finite");
+            if (i >= 1200 && i < 3600) early_buf[i - 1200] = y;
             if (i >= 96000 - 2400) late_buf[i - (96000 - 2400)] = y;
         }
+        const float early_rms = rms_sine(early_buf, 2400);
         const float hold_rms = rms_sine(late_buf, 2400);
-        check(hold_rms > 0.25f, "repeat decay=100% sustains infinitely");
+        check(early_rms > 0.30f, "repeat captures pre-ON audio at full level");
+        check(hold_rms > 0.30f && std::fabs(hold_rms - early_rms) < 0.02f,
+              "repeat decay=100% sustains endlessly with zero attenuation");
+
+        // Distinct pre-ON burst immediately before active=true must repeat endlessly while input is silent.
+        g.reset(kFs);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 125.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        // Feed 0.5s of silence, then a 125ms (6000-sample) 500 Hz burst right before ON.
+        for (int i = 0; i < 24000; ++i) g.process(0.0f, false);
+        for (int i = 0; i < 6000; ++i) {
+            g.process(0.6f * std::sin(kTwoPi * 500.0f * (float(i) / kFs)), false);
+        }
+        // Now hold active for 2.5 seconds with silence as live input.
+        float burst_early[2400]{};
+        float burst_late[2400]{};
+        for (int i = 0; i < 120000; ++i) {
+            const float y = g.process(0.0f, true);
+            if (i >= 600 && i < 3000) burst_early[i - 600] = y;
+            if (i >= 120000 - 2400) burst_late[i - (120000 - 2400)] = y;
+        }
+        const float be_rms = rms_sine(burst_early, 2400);
+        const float bl_rms = rms_sine(burst_late, 2400);
+        check(be_rms > 0.35f && std::fabs(bl_rms - be_rms) < 0.02f,
+              "pre-ON burst loops endlessly at full level");
 
         // Now test decay=20% fades out.
         g.reset(kFs);

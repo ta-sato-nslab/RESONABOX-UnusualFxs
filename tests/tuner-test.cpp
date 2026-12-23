@@ -12,7 +12,7 @@ bool saw_a = false;
 bool saw_octave = false;
 bool saw_flat = false;
 bool saw_center = false;
-uint16_t telemetry[5]{};
+uint16_t telemetry[momentary_fx::kTelemetryWords]{};
 
 void text(void *, int32_t, int32_t y, uint32_t, uint16_t, const char *label)
 {
@@ -26,7 +26,7 @@ void text(void *, int32_t, int32_t y, uint32_t, uint16_t, const char *label)
 void rect(void *, int32_t x, int32_t y, int32_t w, int32_t h, uint16_t color)
 {
     if (y == momentary_fx::kTelemetryY) {
-        assert(x >= 0 && x < 5 && w == 1 && h == 1);
+        assert(x >= 0 && x < int32_t(momentary_fx::kTelemetryWords) && w == 1 && h == 1);
         telemetry[x] = color;
         return;
     }
@@ -81,7 +81,7 @@ int main()
     send_atomic(kPitchRiseMs, 200);
     send_atomic(kSlicerPattern, 3);
     send_atomic(kSlicerClock, 1);
-    send_atomic(kSlicerStepMs, 10);
+    send_atomic(kSlicerStepMs, 40);
     send_atomic(kSlicerLevel, -6);
     module->set_param(state.data(), kWirePerformance, float((1 << kEffectPitch) | (1 << kEffectSlicer)));
     for (int block = 0; block < 75; ++block) module->process(state.data(), inputs, outputs, 64);
@@ -92,7 +92,8 @@ int main()
     assert(std::abs(int(telemetry[1]) - 250) <= 2);
     assert(std::abs(int(telemetry[2]) - 210) <= 1);
     assert(telemetry[3] < 16);
-    assert(telemetry[4] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ kTelemetryCheck));
+    assert(telemetry[4] == 0);
+    assert(telemetry[5] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ kTelemetryCheck));
     bool on = false, off = false, advanced = false;
     const auto first_step = telemetry[3];
     for (int block = 0; block < 150; ++block) {
@@ -103,6 +104,21 @@ int main()
         advanced |= telemetry[3] != first_step;
     }
     assert(on && off && advanced);
+
+    // Test Retrorizer Off Time telemetry (words[4] = retro_progress 0..1000).
+    send_atomic(kRetroOffTime, 200);
+    module->set_param(state.data(), kWirePerformance, float(1 << kEffectRetrorizer));
+    for (int block = 0; block < 20; ++block) module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[4] >= 990);
+    assert(telemetry[5] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ kTelemetryCheck));
+    module->set_param(state.data(), kWirePerformance, 0);
+    for (int block = 0; block < 75; ++block) module->process(state.data(), inputs, outputs, 64); // ~100 ms -> ~500
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[4] > 350 && telemetry[4] < 650);
+    for (int block = 0; block < 100; ++block) module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[4] == 0);
 
     // Test all 7 effects engaged simultaneously: finite & bounded [-8, 8].
     module->set_param(state.data(), kWirePerformance, float((1 << kEffectCount) - 1));

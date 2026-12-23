@@ -14,9 +14,12 @@ public:
     static constexpr int kBandPhone = 2;
     static constexpr int kBandLoFi = 3;
 
+    float progress() const { return wet_; }
+
     void reset(float sample_rate) {
         sample_rate_ = sample_rate > 0.0f ? sample_rate : 48000.0f;
-        fade_step_ = 1.0f / (sample_rate_ * 0.005f); // 5 ms active crossfade
+        fade_step_ = 1.0f / (sample_rate_ * 0.005f); // 5 ms fast ON/OFF crossfade
+        off_step_ = fade_step_;
         wet_ = 0.0f;
 
         hpf_.reset();
@@ -49,7 +52,8 @@ public:
     void configure(int band, float low_cut_hz, float high_cut_hz,
                    float drive_percent, float crush_percent,
                    float warble_depth_percent, float warble_rate_hz,
-                   float dropout_percent, float mix_percent) {
+                   float dropout_percent, float mix_percent,
+                   float off_time_ms = 0.0f) {
         band_ = clamp_int(band, 0, 3);
         low_cut_hz_ = clamp_f(low_cut_hz, 60.0f, 1200.0f);
         high_cut_hz_ = clamp_f(high_cut_hz, 800.0f, 12000.0f);
@@ -62,6 +66,7 @@ public:
         warble_rate_hz_ = clamp_f(warble_rate_hz, 0.2f, 8.0f);
         dropout_ = clamp_f(dropout_percent, 0.0f, 100.0f) * 0.01f;
         mix_ = clamp_f(mix_percent, 0.0f, 100.0f) * 0.01f;
+        off_time_ms_ = clamp_f(off_time_ms, 0.0f, 4000.0f);
         update_derived();
     }
 
@@ -72,7 +77,7 @@ public:
             wet_ += fade_step_;
             if (wet_ > 1.0f) wet_ = 1.0f;
         } else {
-            wet_ -= fade_step_;
+            wet_ -= off_step_;
             if (wet_ < 0.0f) wet_ = 0.0f;
         }
 
@@ -386,10 +391,18 @@ private:
         if (warble_mod_samples_ > warble_base_samples_ - 2.0f) {
             warble_mod_samples_ = warble_base_samples_ - 2.0f;
         }
+
+        // Smooth OFF release ramp: <= 5 ms uses fast 5 ms crossfade; > 5 ms ramps linearly over off_time_ms_.
+        if (off_time_ms_ <= 5.0f) {
+            off_step_ = fade_step_;
+        } else {
+            off_step_ = 1000.0f / (sample_rate_ * off_time_ms_);
+        }
     }
 
     float sample_rate_ = 48000.0f;
     float fade_step_ = 1.0f / 240.0f;
+    float off_step_ = 1.0f / 240.0f;
     float wet_ = 0.0f;
 
     int band_ = kBandWide;
@@ -401,6 +414,7 @@ private:
     float warble_rate_hz_ = 1.5f;
     float dropout_ = 0.0f;
     float mix_ = 1.0f;
+    float off_time_ms_ = 0.0f;
 
     Svf hpf_{};
     Svf lpf_{};

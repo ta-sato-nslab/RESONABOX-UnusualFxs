@@ -15,13 +15,14 @@ constexpr int kMenuMidi = kEffectCount + 2;        // 9
 constexpr int kMenuCount = kEffectCount + 3;       // 10
 constexpr int kFootswitch = 2;
 constexpr uint32_t kStoreVersionV1 = 0x4d465801u;
-constexpr uint32_t kStoreVersion = 0x4d465802u;
+constexpr uint32_t kStoreVersionV2 = 0x4d465802u;
+constexpr uint32_t kStoreVersion = 0x4d465803u;
 constexpr uint32_t kSaveDelayMs = 650;
 constexpr int kDisplayRows = 6;
-constexpr int kMaxEffectParams = 10;
+constexpr int kMaxEffectParams = 11;
 constexpr int kMidiEncoderBase = kParamCount;
 constexpr int kTunerEncoderTarget = kMidiEncoderBase + kEffectCount * (kMaxEffectParams + 2);
-constexpr char kAppVersion[] = "0.5.2";
+constexpr char kAppVersion[] = "0.5.3";
 
 // Default MIDI switch CCs in EffectId order (0..6):
 // Feedbacker=82, Pitch=80, FreqShifter=83, Glitch=84, Slicer=81, Retrorizer=85, TapeStop=86
@@ -37,6 +38,20 @@ struct Settings {
     uint32_t version;
     int32_t a4_tenths;
     MidiSettings midi[kEffectCount];
+    uint8_t multi_fx_mode;
+};
+
+// v0.5.0-v0.5.2 storage layout for migration (10 params max per effect).
+struct LegacyMidiV2 {
+    int8_t switch_cc;
+    uint8_t sync;
+    int8_t cc[10];
+};
+
+struct LegacySettingsV2 {
+    uint32_t version;
+    int32_t a4_tenths;
+    LegacyMidiV2 midi[kEffectCount];
     uint8_t multi_fx_mode;
 };
 
@@ -71,6 +86,7 @@ struct State {
     int bend_progress;
     int bend_tenths;
     int slice_step;
+    int retro_progress;
     uint32_t enc2_last_ms;
     int enc2_target = -1;
     int enc2_direction;
@@ -224,6 +240,37 @@ void load_settings(State &s)
         }
         uint8_t multi = 0;
         if (s.p->app_store_read(offsetof(Settings, multi_fx_mode), &multi, sizeof(multi)) == RESONA_OK) {
+            s.settings.multi_fx_mode = multi == 1 ? 1u : 0u;
+        }
+        return;
+    }
+
+    if (version == kStoreVersionV2) {
+        LegacySettingsV2 stored{};
+        if (s.p->app_store_read(0, &stored, offsetof(LegacySettingsV2, multi_fx_mode)) != RESONA_OK) {
+            return;
+        }
+        if (stored.a4_tenths >= kA4MinTenths && stored.a4_tenths <= kA4MaxTenths) {
+            s.settings.a4_tenths = stored.a4_tenths;
+        }
+        for (int mode = 0; mode < kEffectCount; ++mode) {
+            auto &dest = s.settings.midi[mode];
+            const auto &src = stored.midi[mode];
+            dest.switch_cc = static_cast<int8_t>(bound(src.switch_cc, -1, 127));
+            dest.sync = has_tempo_sync(mode) && src.sync == 1 ? 1u : 0u;
+            for (int i = 0; i < kMaxEffectParams; ++i) dest.cc[i] = -1;
+            if (mode == kEffectRetrorizer) {
+                // v2 Retrorizer had 10 params (0..8 = Band..Mix, 9 = Level).
+                // v3 inserts kRetroOffTime at 9 and shifts kRetroLevel to 10.
+                for (int i = 0; i < 9; ++i) assign_unique_cc(dest, i, src.cc[i]);
+                assign_unique_cc(dest, 10, src.cc[9]);
+            } else {
+                const int count = parameter_count(mode);
+                for (int i = 0; i < count && i < 10; ++i) assign_unique_cc(dest, i, src.cc[i]);
+            }
+        }
+        uint8_t multi = 0;
+        if (s.p->app_store_read(offsetof(LegacySettingsV2, multi_fx_mode), &multi, sizeof(multi)) == RESONA_OK) {
             s.settings.multi_fx_mode = multi == 1 ? 1u : 0u;
         }
         return;
@@ -758,6 +805,13 @@ void format_value(State &s, Parameter id, char *out, unsigned size)
     case kSlicerBpm:
         s.p->format(out, size, "%d", value);
         break;
+    case kFbRiseMs:
+        s.p->format(out, size, "%d.%d s", value / 10, value % 10);
+        break;
+    case kRetroOffTime:
+        if (value == 0) s.p->format(out, size, "OFF");
+        else s.p->format(out, size, "%d ms", value);
+        break;
     case kRetroWarbleRate:
         s.p->format(out, size, "%d.%d Hz", value / 10, value % 10);
         break;
@@ -772,14 +826,17 @@ void read_display(State &s, const uint16_t *pixels, uint32_t stride, uint32_t he
     s.bend_progress = 0;
     s.bend_tenths = 0;
     s.slice_step = -1;
-    if (!pixels || stride < 5 || height <= kTelemetryY) return;
+    s.retro_progress = 0;
+    if (!pixels || stride < kTelemetryWords || height <= kTelemetryY) return;
     const auto *words = pixels + stride * kTelemetryY;
     if (words[0] != kTelemetryMagic ||
-        words[4] != (words[0] ^ words[1] ^ words[2] ^ words[3] ^ kTelemetryCheck) ||
-        words[1] > 1000 || words[2] > 480 || (words[3] > 15 && words[3] != kTelemetryStepOff)) return;
+        words[5] != (words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ kTelemetryCheck) ||
+        words[1] > 1000 || words[2] > 480 ||
+        (words[3] > 15 && words[3] != kTelemetryStepOff) || words[4] > 1000) return;
     s.bend_progress = words[1];
     s.bend_tenths = int(words[2]) - 240;
     s.slice_step = words[3] == kTelemetryStepOff ? -1 : int(words[3]);
+    s.retro_progress = words[4];
 }
 
 void frame(void *memory, uint32_t elapsed_ms)
@@ -797,14 +854,17 @@ void frame(void *memory, uint32_t elapsed_ms)
     }
     const bool tuning = s.page == Page::Tuner;
     const bool pitch_anim = s.active[kEffectPitch] || s.bend_progress > 0;
+    const bool retro_anim = s.active[kEffectRetrorizer] || s.retro_progress > 0;
     const bool animate = s.ready && (
         (s.page == Page::Effect &&
          ((s.mode == kEffectPitch && pitch_anim) ||
+          (s.mode == kEffectRetrorizer && retro_anim) ||
           (s.mode == kEffectSlicer && s.active[kEffectSlicer]))) ||
-        (s.page == Page::Chain && pitch_anim));
+        (s.page == Page::Chain && (pitch_anim || retro_anim)));
     if ((!s.dirty && !tuning && !animate) || !s.p->screen_begin || !s.p->screen_present) return;
     const bool telemetry = s.ready && (
-        (s.page == Page::Effect && (s.mode == kEffectPitch || s.mode == kEffectSlicer)) ||
+        (s.page == Page::Effect &&
+         (s.mode == kEffectPitch || s.mode == kEffectRetrorizer || s.mode == kEffectSlicer)) ||
         s.page == Page::Chain) &&
         s.p->program_effect_screen_draw(0, 1) >= 0;
     uint16_t *pixels = nullptr;
@@ -836,6 +896,7 @@ void frame(void *memory, uint32_t elapsed_ms)
     }
     if (s.page == Page::Effect || s.page == Page::Chain) {
         v.bend_progress = s.bend_progress;
+        v.retro_progress = s.retro_progress;
     }
     if (s.page == Page::Effect) {
         const int magnitude = s.bend_tenths < 0 ? -s.bend_tenths : s.bend_tenths;

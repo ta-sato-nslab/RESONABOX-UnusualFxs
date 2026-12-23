@@ -39,7 +39,7 @@ public:
         loop_atk_ = 1.0f - resona_expf(-1.0f / (rate_ * 0.005f));
         loop_rel_ = 1.0f - resona_expf(-1.0f / (rate_ * 0.120f));
 
-        configure(65.0f, 55.0f, 160.0f, 45.0f, 600.0f, 350.0f, 75.0f);
+        configure(60.0f, 55.0f, 160.0f, 45.0f, 3000.0f, 350.0f, 75.0f);
     }
 
     void configure(float feedback_percent, float tone_percent, float low_cut_hz,
@@ -49,7 +49,7 @@ public:
         const float tone = clampf(tone_percent, 0.0f, 100.0f) * 0.01f;
         const float lc = clampf(low_cut_hz, 80.0f, 600.0f);
         const float drv = clampf(drive_percent, 0.0f, 100.0f) * 0.01f;
-        const float r_ms = clampf(rise_ms, 50.0f, 4000.0f);
+        const float r_ms = clampf(rise_ms, 50.0f, 10000.0f);
         const float f_ms = clampf(return_ms, 50.0f, 2000.0f);
         mix_ = clampf(mix_percent, 0.0f, 100.0f) * 0.01f;
 

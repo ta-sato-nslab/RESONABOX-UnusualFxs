@@ -80,6 +80,7 @@ struct State {
     Strobe strobe;
     uint32_t tuner_mode;
     uint32_t telemetry;
+    uint32_t retro_telemetry;
     bool was_tuning;
 };
 
@@ -90,7 +91,7 @@ void apply_effect_config(State &s, int eff) {
     switch (eff) {
         case kEffectFeedbacker:
             s.feedbacker.configure(v[kFbFeedback], v[kFbTone], v[kFbLowCut],
-                                   v[kFbDrive], v[kFbRiseMs], v[kFbReturnMs], v[kFbMix]);
+                                   v[kFbDrive], v[kFbRiseMs] * 100.0f, v[kFbReturnMs], v[kFbMix]);
             s.gains[kEffectFeedbacker] = resona_db_to_lin(v[kFbLevel]);
             break;
         case kEffectPitch:
@@ -125,7 +126,8 @@ void apply_effect_config(State &s, int eff) {
                                    v[kRetroDrive], v[kRetroCrush],
                                    v[kRetroWarbleDepth],
                                    v[kRetroWarbleRate] * 0.1f,
-                                   v[kRetroDropout], v[kRetroMix]);
+                                   v[kRetroDropout], v[kRetroMix],
+                                   v[kRetroOffTime]);
             s.gains[kEffectRetrorizer] = resona_db_to_lin(v[kRetroLevel]);
             break;
         case kEffectTapeStop:
@@ -164,6 +166,7 @@ void reset(void *memory) {
     s.was_tuning = false;
     __atomic_store_n(&s.tuner_mode, tuning ? 1u : 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&s.telemetry, 16u << 19, __ATOMIC_RELAXED);
+    __atomic_store_n(&s.retro_telemetry, 0u, __ATOMIC_RELAXED);
 }
 
 void init(void *memory, const resona_host *host) {
@@ -336,7 +339,7 @@ void process(void *memory, const float *const *inputs, float *const *outputs, ui
 
         // 6) Retrorizer
         sig = s.retrorizer.process(sig, retro_on);
-        const float rt_g = retro_on ? s.gains[kEffectRetrorizer] : 1.0f;
+        const float rt_g = (retro_on || s.retrorizer.progress() > 0.0f) ? s.gains[kEffectRetrorizer] : 1.0f;
         s.level[kEffectRetrorizer] = approach(s.level[kEffectRetrorizer], rt_g, level_step);
         sig *= s.level[kEffectRetrorizer];
 
@@ -364,6 +367,10 @@ void process(void *memory, const float *const *inputs, float *const *outputs, ui
     const unsigned shift_code = unsigned(shift * 10.0f + 240.0f + 0.5f);
     const unsigned step = slicer_on ? s.slicer.step() : 16u;
     __atomic_store_n(&s.telemetry, progress | (shift_code << 10) | (step << 19), __ATOMIC_RELAXED);
+    float rp = s.retrorizer.progress();
+    if (rp < 0.0f) rp = 0.0f;
+    if (rp > 1.0f) rp = 1.0f;
+    __atomic_store_n(&s.retro_telemetry, unsigned(rp * 1000.0f + 0.5f), __ATOMIC_RELAXED);
 }
 
 void draw(void *memory, const resona_ui *ui) {
@@ -377,13 +384,14 @@ void draw(void *memory, const resona_ui *ui) {
         const uint16_t step = ((state >> 19) & 31u) == 16u
             ? kTelemetryStepOff
             : uint16_t((state >> 19) & 31u);
-        const uint16_t words[] = {kTelemetryMagic, progress, shift, step};
+        const uint16_t retro_prog = uint16_t(__atomic_load_n(&s.retro_telemetry, __ATOMIC_RELAXED) & 1023u);
+        const uint16_t words[kTelemetryWords - 1] = {kTelemetryMagic, progress, shift, step, retro_prog};
         uint16_t check = kTelemetryCheck;
-        for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned i = 0; i < kTelemetryWords - 1; ++i) {
             ui->rect(ui->ctx, i, kTelemetryY, 1, 1, words[i]);
             check ^= words[i];
         }
-        ui->rect(ui->ctx, 4, kTelemetryY, 1, 1, check);
+        ui->rect(ui->ctx, kTelemetryWords - 1, kTelemetryY, 1, 1, check);
         return;
     }
     draw_strobe(ui, s.strobe.snapshot());

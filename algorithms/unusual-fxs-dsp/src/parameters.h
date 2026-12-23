@@ -6,7 +6,7 @@ namespace momentary_fx {
 
 constexpr char kPackId[] = "org.nslab.unusual-fxs.fx.dsp";
 constexpr char kPackName[] = "UnusualFxs DSP";
-constexpr char kVersion[] = "0.5.2";
+constexpr char kVersion[] = "0.5.3";
 
 constexpr int kA4MinTenths = 4250;
 constexpr int kA4MaxTenths = 4550;
@@ -110,7 +110,7 @@ enum Parameter : uint32_t {
     kSlicerStepMs,
     kSlicerLevel,
 
-    // 6) Retrorizer (10)
+    // 6) Retrorizer (11)
     kRetroBand,
     kRetroLowCut,
     kRetroHighCut,
@@ -120,6 +120,7 @@ enum Parameter : uint32_t {
     kRetroWarbleRate,
     kRetroDropout,
     kRetroMix,
+    kRetroOffTime,
     kRetroLevel,
 
     // 7) Tape Stop (6)
@@ -146,11 +147,11 @@ struct ParameterSpec {
 
 constexpr ParameterSpec kParameters[] = {
     // Feedbacker
-    {"Feedback",    0,   100,   65, "%"},
+    {"Feedback",    0,   100,   60, "%"},
     {"Tone",        0,   100,   55, "%"},
     {"Low Cut",    80,   600,  160, "Hz"},
     {"Drive",       0,   100,   45, "%"},
-    {"Rise",       50,  4000,  600, "ms"},
+    {"Rise",        1,   100,   30, "s"},
     {"Return",     50,  2000,  350, "ms"},
     {"Mix",         0,   100,   75, "%"},
     {"Level",     -24,    12,    0, "dB"},
@@ -179,7 +180,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Length",     10,   500,  125, "ms"},
     {"Speed",     -12,    12,    0, "st"},
     {"Jitter",      0,   100,    0, "%"},
-    {"Decay",       0,   100,   15, "%"},
+    {"Decay",       0,   100,  100, "%"},
     {"Mix",         0,   100,  100, "%"},
     {"Level",     -24,    12,    0, "dB"},
 
@@ -187,19 +188,20 @@ constexpr ParameterSpec kParameters[] = {
     {"Pattern",     0,     5,    1, ""},
     {"Clock",       0,     1,    0, ""},
     {"BPM",        40,   300,  120, "BPM"},
-    {"Step",       10,  2000,  125, "ms"},
+    {"Time",       10,  2000,  500, "ms"},
     {"Level",     -24,    12,    0, "dB"},
 
     // Retrorizer
     {"Band",        0,     3,    1, ""},
     {"Low Cut",    60,  1200,  300, "Hz"},
     {"High Cut",  800, 12000, 3200, "Hz"},
-    {"Drive",       0,   100,   35, "%"},
-    {"Crush",       0,   100,   20, "%"},
-    {"Warble",      0,   100,   25, "%"},
-    {"Rate",        2,    80,   18, "Hz"},
-    {"Dropout",     0,   100,   10, "%"},
+    {"Drive",       0,   100,   25, "%"},
+    {"Crush",       0,   100,    0, "%"},
+    {"Warble",      0,   100,    0, "%"},
+    {"Rate",        2,    80,   15, "Hz"},
+    {"Dropout",     0,   100,    0, "%"},
     {"Mix",         0,   100,  100, "%"},
+    {"Off Time",    0,  4000,    0, "ms"},
     {"Level",     -24,    12,    0, "dB"},
 
     // Tape Stop
@@ -244,7 +246,7 @@ constexpr EffectMeta kEffects[kEffectCount] = {
     {kEffectFreqShifter, "Freq Shifter",    "FREQ", { 34, 211, 238}, kFreqShiftHz,   6},
     {kEffectGlitch,      "Glitch Repeater", "GLCH", { 46, 204, 113}, kGlitchMode,   10},
     {kEffectSlicer,      "Slicer",          "SLIC", { 55, 145, 242}, kSlicerPattern, 5},
-    {kEffectRetrorizer,  "Retrorizer",      "RTRO", {234, 179,   8}, kRetroBand,    10},
+    {kEffectRetrorizer,  "Retrorizer",      "RTRO", {234, 179,   8}, kRetroBand,    11},
     {kEffectTapeStop,    "Tape Stop",       "TAPE", {168,  85, 247}, kTapeMode,      6},
 };
 

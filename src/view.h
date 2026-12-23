@@ -25,6 +25,7 @@ struct View {
     ViewRow rows[8];
     const char *message;
     int bend_progress;
+    int retro_progress;
     const char *bend_value;
     int slice_pattern;
     int slice_step;
@@ -179,14 +180,15 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
         const int id = (kEffectCount - 1) - col;
         const int cx = kColX0 + col * kColStep;
         const uint16_t col_accent = rgb565(kEffects[id].color);
-        const bool is_pitch = (id == kEffectPitch);
+        const bool is_fill_col = (id == kEffectPitch || id == kEffectRetrorizer);
         const bool is_on = (v.active_mask & (1u << id)) != 0;
         const bool is_sel = (id == v.mode);
-        const int progress = v.bend_progress < 0 ? 0 : v.bend_progress > 1000 ? 1000 : v.bend_progress;
-        const int fill_h = is_pitch ? (progress * kColH / 1000) : 0;
+        const int raw_prog = id == kEffectPitch ? v.bend_progress : v.retro_progress;
+        const int progress = raw_prog < 0 ? 0 : raw_prog > 1000 ? 1000 : raw_prog;
+        const int fill_h = is_fill_col ? (progress * kColH / 1000) : 0;
         const int fill_y = kColY + kColH - fill_h;
 
-        if (is_pitch) {
+        if (is_fill_col) {
             view_rect(u, cx, kColY, kColW, kColH, slot_bg);
             view_rect(u, cx, kColY, kColW, 5, col_accent);
             view_rect(u, cx, kColY + kColH - 2, kColW, 2, hdr_muted);
@@ -212,7 +214,7 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
         for (int i = 0; i < len; ++i) {
             const int char_y = start_y + i * kCharStep;
             char ch[2] = {label[i], 0};
-            if (is_pitch) {
+            if (is_fill_col) {
                 const bool in_fill = fill_h > 0 && (char_y + 8) >= fill_y;
                 const bool crosses = fill_h > 0 && char_y < fill_y && (char_y + 16) > fill_y;
                 if (crosses) {
@@ -258,8 +260,10 @@ inline void draw_view(resona_ui *u, const View &v) {
     const bool effect = v.page == Page::Effect;
     const bool lit = effect && v.active;
     const bool pitch = effect && v.mode == kEffectPitch;
+    const bool fill_screen = effect && (v.mode == kEffectPitch || v.mode == kEffectRetrorizer);
     const bool slicer = effect && v.mode == kEffectSlicer;
-    const int progress = v.bend_progress < 0 ? 0 : v.bend_progress > 1000 ? 1000 : v.bend_progress;
+    const int raw_prog = pitch ? v.bend_progress : v.retro_progress;
+    const int progress = raw_prog < 0 ? 0 : raw_prog > 1000 ? 1000 : raw_prog;
     const int fill = progress * 320 / 1000;
     const uint16_t bg = lit ? accent : dark;
     const uint16_t fg = lit ? dark : white;
@@ -272,17 +276,19 @@ inline void draw_view(resona_ui *u, const View &v) {
     while (upper_name[name_len]) ++name_len;
 
     view_rect(u, 0, 0, 320, 172, bg);
-    if (pitch) {
+    if (fill_screen) {
         view_rect(u, 0, 0, 320, 172, dark);
         if (fill > 0) view_rect(u, 0, 0, fill, 172, accent);
     }
 
     if (effect) {
-        if (pitch) {
+        if (fill_screen) {
             const uint16_t p_on = v.locked ? blend_rgb565(dark, accent, 45) : dark;
             const uint16_t p_off = v.locked ? blend_rgb565(white, dark, 45) : white;
             const uint16_t p_bar = v.locked ? blend_rgb565(white, dark, 45) : white;
             const uint16_t p_div = v.locked ? blend_rgb565(muted, dark, 45) : muted;
+            const bool scrollable = v.total > 6;
+            const int value_right = scrollable ? 304 : 306;
 
             view_rect(u, 0, 0, 320, 3, p_div);
             pitch_text(u, fill, 12, 9, 3, dark, accent, accent, dark, upper_name, 12);
@@ -297,11 +303,16 @@ inline void draw_view(resona_ui *u, const View &v) {
                 const int y = 37 + i * 16;
                 if (v.first + i == v.selected) view_rect(u, 8, y - 2, 3, 14, p_bar);
                 pitch_text(u, fill, 17, y, 2, p_on, p_off, accent, dark, v.rows[i].label, 15);
-                const int x = 306 - resona_ui_text_width(2, v.rows[i].value);
+                const int x = value_right - resona_ui_text_width(2, v.rows[i].value);
                 pitch_text(u, fill, x, y, 2, p_on, p_off, accent, dark, v.rows[i].value, 12);
             }
+            if (scrollable) {
+                const uint16_t arrow_c = fill >= 313 ? p_on : p_bar;
+                if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, arrow_c);
+                if (v.first + v.count < v.total) draw_scroll_arrow(u, 310, 124, false, arrow_c);
+            }
             pitch_text(u, fill, 12, 135, 1, p_on, p_off, accent, dark, v.message, 35);
-            if (v.bend_value) {
+            if (pitch && v.bend_value) {
                 const int x = 306 - resona_ui_text_width(1, v.bend_value);
                 pitch_text(u, fill, x, 135, 1, p_on, p_off, accent, dark, v.bend_value, 16);
             }

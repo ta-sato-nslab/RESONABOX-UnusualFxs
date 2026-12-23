@@ -92,7 +92,8 @@ int draw_effect(uint32_t, uint32_t)
         words[1] = 500;
         words[2] = 180; // -6.0 semitones
         words[3] = 3;
-        words[4] = words[0] ^ words[1] ^ words[2] ^ words[3] ^ kTelemetryCheck;
+        words[4] = 500; // Retrorizer 50% fill
+        words[5] = words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ kTelemetryCheck;
     }
     return RESONA_OK;
 }
@@ -111,6 +112,9 @@ int rgb(const resona_rgb_config *c) { led = *c; return RESONA_OK; }
 resona_ui *no_screen(uint16_t **, uint32_t *) { return nullptr; }
 bool shows_bend{};
 bool shows_chain{};
+bool saw_fb_rise_30s{};
+bool saw_retro_off_off{};
+bool saw_retro_off_ms{};
 bool saw_scroll_up{};
 bool saw_scroll_down{};
 void fill(void *, int32_t x, int32_t y, int32_t width, int32_t height, uint16_t color)
@@ -149,6 +153,9 @@ int write_store(uint32_t offset, const void *src, uint32_t size)
 void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const char *value)
 {
     if (std::strcmp(value, "NOW -6.0 st") == 0) shows_bend = true;
+    if (std::strcmp(value, "3.0 s") == 0) saw_fb_rise_30s = true;
+    if (std::strcmp(value, "OFF") == 0 && y >= 37) saw_retro_off_off = true;
+    if (std::strcmp(value, "250 ms") == 0 && y >= 37) saw_retro_off_ms = true;
     if (x == 8 && y == 7 && std::strcmp(value, "CHAIN") == 0) shows_chain = true;
     if (std::strcmp(value, "LOCKED") == 0) {
         saw_locked_badge = true;
@@ -368,12 +375,14 @@ void test_v1_migration_and_tuner(const resona_app *app, void *state, resona_plat
 
 void test_scrolling_and_new_effects(const resona_app *app, void *state, resona_platform *platform)
 {
-    // Feedbacker (8 params -> scrolls vertically)
+    // Feedbacker (8 params -> scrolls vertically, Rise formatted as "3.0 s")
     saw_scroll_up = saw_scroll_down = false;
+    saw_fb_rise_30s = false;
     assert(app->init(state, platform) == RESONA_OK);
     app->frame(state, 1);
     app->frame(state, 1);
     assert(!saw_scroll_up && saw_scroll_down);
+    assert(saw_fb_rise_30s);
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 7); // Last row: Level
     saw_scroll_up = saw_scroll_down = false;
     app->frame(state, 16);
@@ -382,16 +391,28 @@ void test_scrolling_and_new_effects(const resona_app *app, void *state, resona_p
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 3, 100);
     assert(logical_values[kFbLevel] == 3);
 
-    // Retrorizer (10 params -> scrolls vertically, Warble Rate in tenths)
+    // Retrorizer (11 params -> scrolls vertically, yellow fill animation, Off Time OFF / ms)
     select_menu(app, state, kEffectRetrorizer);
     saw_scroll_up = saw_scroll_down = false;
     app->frame(state, 16);
     assert(!saw_scroll_up && saw_scroll_down);
+    // Verify left-to-right yellow fill at 500/1000 = 160px on Page::Effect!
+    assert(display[167 * 320 + 159] == RESONA_RGB(234, 179, 8));
+    assert(display[167 * 320 + 160] == RESONA_RGB(16, 22, 30));
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 6); // Rate
     app->frame(state, 16);
     assert(saw_scroll_up && saw_scroll_down);
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 2, 200);
-    assert(logical_values[kRetroWarbleRate] == 20);
+    assert(logical_values[kRetroWarbleRate] == 17);
+    // Scroll to Off Time (row 9): default 0 renders as "OFF", 250 renders as "250 ms".
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 3); // Off Time (row 9)
+    saw_retro_off_off = saw_retro_off_ms = false;
+    app->frame(state, 16);
+    assert(saw_retro_off_off);
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 250, 250);
+    assert(logical_values[kRetroOffTime] == 250);
+    app->frame(state, 16);
+    assert(saw_retro_off_ms);
 
     // Glitch Repeater: Clock=BPM has 9 visible rows, Clock=ms has 8 visible rows
     select_menu(app, state, kEffectGlitch);
@@ -459,12 +480,14 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     // Verify Tape Stop vertical label is "TSTOP" (no hyphen).
     assert(std::strcmp(kChainVerticalLabels[kEffectTapeStop], "TSTOP") == 0);
 
-    // Verify right-to-left Pitch Bend column bottom-to-top fill from telemetry (meter_fixture=500 -> ~half height):
+    // Verify right-to-left Pitch Bend & Retrorizer columns bottom-to-top fill from telemetry (500 -> ~half height):
     // col 5 (Pitch Bend, x = 3 + 5*45 = 228, y = 20..143, fill_y = 82).
-    // Upper half (y = 28) is dark slot_bg; lower half (y = 130) is Pitch Bend Red!
+    // col 1 (Retrorizer, x = 3 + 1*45 = 48, y = 20..143, fill_y = 82).
     app->frame(state, 16);
     assert(display[28 * 320 + 235] == RESONA_RGB(26, 35, 47));
     assert(display[130 * 320 + 235] == RESONA_RGB(235, 65, 64));
+    assert(display[28 * 320 + 55] == RESONA_RGB(26, 35, 47));
+    assert(display[130 * 320 + 55] == RESONA_RGB(234, 179, 8));
     // Leftmost col 0 (Tape Stop, x = 3) is inactive -> dark slot_bg (not Purple) at interior.
     assert(display[28 * 320 + 10] == RESONA_RGB(26, 35, 47));
 
@@ -499,13 +522,25 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     app->frame(state, 1);
     assert(shows_chain);
 
-    // Also verify v0.5.0 (92-byte) store migrates cleanly with multi_fx_mode = 0.
-    stored_bytes = 92; // Truncate stored v2 struct before multi_fx_mode byte.
+    // Also verify v0.5.0-v0.5.2 (v2) store migrates cleanly with multi_fx_mode = 0 when truncated.
+    struct LegacyMidiV2 { int8_t switch_cc; uint8_t sync; int8_t cc[10]; };
+    struct LegacySettingsV2 { uint32_t version; int32_t a4_tenths; LegacyMidiV2 midi[kEffectCount]; } v2{};
+    v2.version = 0x4d465802u;
+    v2.a4_tenths = 4400;
+    for (int i = 0; i < kEffectCount; ++i) {
+        v2.midi[i].switch_cc = int8_t(80 + i);
+        for (auto &c : v2.midi[i].cc) c = -1;
+    }
+    v2.midi[kEffectRetrorizer].cc[9] = 55; // v2 Retrorizer Level -> v3 slot 10
+    std::memcpy(storage, &v2, sizeof(v2));
+    stored_bytes = sizeof(v2);
     shows_chain = false;
     assert(app->init(state, platform) == RESONA_OK);
     app->frame(state, 1);
     app->frame(state, 1);
     assert(!shows_chain);
+    cc(app, state, 55, 127);
+    assert(logical_values[kRetroLevel] == 12);
 
     // Key-lock dims normal parameter text while keeping the LOCKED badge crisp.
     assert(app->init(state, platform) == RESONA_OK);
