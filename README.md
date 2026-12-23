@@ -61,10 +61,11 @@ All 7 effects can be switched instantly without rebooting and toggled independen
 | **Enc2 Click** | Toggle current effect ON/OFF / ON/OFF切替 | Back / 前の画面へ戻る |
 | **Footswitch** | Toggle current effect ON/OFF / ON/OFF切替 | — |
 
-### Key Lock, LED & Chromatic Tuner / キーロック・LED・チューナー
+### Key Lock, LED, Auto-Save & Chromatic Tuner / キーロック・LED・自動保存・チューナー
 - Switching screens preserves every effect's ON/OFF state; small colored bars next to the `ON/OFF` badge show any other active effects in chain order.
 - LED lights in the active effect's accent color (current effect if active, otherwise first active effect in the chain; off when all bypassed or in Tuner).
 - Key Lock prevents accidental parameter edits while keeping ON/OFF switching and MIDI active.
+- **Auto-Save**: All effect parameters, last selected effect, MIDI settings, A4 reference, and `MultiFxMode` are automatically saved shortly after editing; for live safety, all effects always start **OFF** on boot (各エフェクトのパラメータ、最後に選択したエフェクト、MIDI設定、A4基準周波数、MultiFxModeは編集後に自動保存されます。ライブでの安全のため、起動時はすべてのエフェクトがOFFから始まります).
 - **Chromatic Tuner** mutes guitar output and displays note name, ±50 cent needle meter, and a pitch-deviation strobe-style indicator bar (クロマチックチューナーは出力をミュートし、音名・±50セント針式メーター・音程偏差に応じたストロボ風インジケーターを表示します). Turn **Enc2** to adjust A4 reference (`425.0–455.0 Hz` in `0.1 Hz` steps, default `440.0 Hz`, persisted).
 
 ---

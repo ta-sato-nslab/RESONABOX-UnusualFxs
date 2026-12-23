@@ -1,7 +1,7 @@
 {
   "name": "UnusualFxs DSP",
   "id": "org.nslab.unusual-fxs.fx.dsp",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "developer": "n-s-lab.tokyo",
   "api": 1,
   "description": "7-effect special-FX DSP chain (Feedbacker, Pitch Bend, Frequency Shifter, Glitch Repeater/Freeze, Slicer, Retrorizer/Tape Warble, Tape Stop) and chromatic tuner for UnusualFxs",

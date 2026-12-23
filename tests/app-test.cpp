@@ -580,6 +580,55 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     assert(!saw_input_peak_text);
     assert(display[156 * 320 + 4] == RESONA_RGB(16, 22, 30));
 
+    // Parameter & last_mode auto-save (650ms debounce) + restore on reboot with all effects OFF.
+    stored_bytes = 0;
+    store_writes = 0;
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    select_menu(app, state, kEffectPitch);
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, -5, 100); // Shift 12 -> 7
+    assert(logical_values[kPitchShift] == 7);
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK, 0, 100); // Turn Pitch ON before reboot
+    assert(performance_value == (1 << kEffectPitch));
+    app->frame(state, 700); // Debounce fires -> writes v4 store
+    assert(store_writes > 0);
+
+    // Reboot: restored last_mode (Pitch) & edited Shift (7) sent to DSP, but all effects boot OFF!
+    std::memset(logical_values, 0, sizeof(logical_values));
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    assert(performance_value == 0);
+    assert(logical_values[kPitchShift] == 7);
+    // Turning E2 on first row edits kPitchShift (confirming last_mode == kEffectPitch).
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 1, 200);
+    assert(logical_values[kPitchShift] == 8);
+
+    // Verify v3 (0x4d465803u) -> v4 migration preserves MIDI, A4, and MultiFxMode.
+    struct LegacyMidiV3 { int8_t switch_cc; uint8_t sync; int8_t cc[11]; };
+    struct LegacySettingsV3 { uint32_t version; int32_t a4_tenths; LegacyMidiV3 midi[kEffectCount]; uint8_t multi_fx_mode; } v3{};
+    v3.version = 0x4d465803u;
+    v3.a4_tenths = 4420;
+    for (int i = 0; i < kEffectCount; ++i) {
+        v3.midi[i].switch_cc = int8_t(90 + i);
+        for (auto &c : v3.midi[i].cc) c = -1;
+    }
+    v3.midi[kEffectGlitch].cc[10] = 66; // Glitch Level CC
+    v3.multi_fx_mode = 1;
+    std::memcpy(storage, &v3, sizeof(v3));
+    stored_bytes = sizeof(v3);
+    shows_chain = false;
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    assert(shows_chain); // MultiFxMode preserved!
+    assert(logical_values[kPitchShift] == 12); // Defaults restored for params
+    cc(app, state, 66, 127);
+    assert(logical_values[kGlitchLevel] == 12); // MIDI CC preserved!
+    select_menu(app, state, kEffectCount); // Tuner
+    assert(performance_value == tuner_code(4420)); // A4 preserved!
+
     platform->app_store_read = nullptr;
     platform->app_store_write = nullptr;
 }

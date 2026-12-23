@@ -16,13 +16,14 @@ constexpr int kMenuCount = kEffectCount + 3;       // 10
 constexpr int kFootswitch = 2;
 constexpr uint32_t kStoreVersionV1 = 0x4d465801u;
 constexpr uint32_t kStoreVersionV2 = 0x4d465802u;
-constexpr uint32_t kStoreVersion = 0x4d465803u;
+constexpr uint32_t kStoreVersionV3 = 0x4d465803u;
+constexpr uint32_t kStoreVersion = 0x4d465804u;
 constexpr uint32_t kSaveDelayMs = 650;
 constexpr int kDisplayRows = 6;
 constexpr int kMaxEffectParams = 11;
 constexpr int kMidiEncoderBase = kParamCount;
 constexpr int kTunerEncoderTarget = kMidiEncoderBase + kEffectCount * (kMaxEffectParams + 2);
-constexpr char kAppVersion[] = "0.5.3";
+constexpr char kAppVersion[] = "0.5.4";
 
 // Default MIDI switch CCs in EffectId order (0..6):
 // Feedbacker=82, Pitch=80, FreqShifter=83, Glitch=84, Slicer=81, Retrorizer=85, TapeStop=86
@@ -35,6 +36,16 @@ struct MidiSettings {
 };
 
 struct Settings {
+    uint32_t version;
+    int32_t a4_tenths;
+    MidiSettings midi[kEffectCount];
+    uint8_t multi_fx_mode;
+    uint8_t last_mode;
+    int16_t params[kParamCount];
+};
+
+// v0.5.3 storage layout for migration (before parameter & last_mode persistence).
+struct LegacySettingsV3 {
     uint32_t version;
     int32_t a4_tenths;
     MidiSettings midi[kEffectCount];
@@ -202,12 +213,22 @@ void init_default_settings(Settings &settings)
     settings = {};
     settings.version = kStoreVersion;
     settings.a4_tenths = kA4DefaultTenths;
+    settings.last_mode = kEffectFeedbacker;
     for (int mode = 0; mode < kEffectCount; ++mode) {
         auto &midi = settings.midi[mode];
         midi.switch_cc = kDefaultSwitchCc[mode];
         midi.sync = 0;
         for (int i = 0; i < kMaxEffectParams; ++i) midi.cc[i] = -1;
     }
+    for (uint32_t i = 0; i < kParamCount; ++i) {
+        settings.params[i] = static_cast<int16_t>(kParameters[i].initial);
+    }
+}
+
+void schedule_save(State &s)
+{
+    s.save_pending = true;
+    s.save_at = s.now_ms + kSaveDelayMs;
 }
 
 void assign_unique_cc(MidiSettings &dest, int local_index, int raw_cc)
@@ -230,7 +251,33 @@ void load_settings(State &s)
 
     if (version == kStoreVersion) {
         Settings stored{};
-        if (s.p->app_store_read(0, &stored, offsetof(Settings, multi_fx_mode)) != RESONA_OK) return;
+        if (s.p->app_store_read(0, &stored, sizeof(stored)) != RESONA_OK) return;
+        if (stored.a4_tenths >= kA4MinTenths && stored.a4_tenths <= kA4MaxTenths) {
+            s.settings.a4_tenths = stored.a4_tenths;
+        }
+        for (int mode = 0; mode < kEffectCount; ++mode) {
+            auto &dest = s.settings.midi[mode];
+            const auto &src = stored.midi[mode];
+            dest.switch_cc = static_cast<int8_t>(bound(src.switch_cc, -1, 127));
+            dest.sync = has_tempo_sync(mode) && src.sync == 1 ? 1u : 0u;
+            for (int i = 0; i < kMaxEffectParams; ++i) dest.cc[i] = -1;
+            const int count = parameter_count(mode);
+            for (int i = 0; i < count; ++i) assign_unique_cc(dest, i, src.cc[i]);
+        }
+        s.settings.multi_fx_mode = stored.multi_fx_mode == 1 ? 1u : 0u;
+        s.settings.last_mode = static_cast<uint8_t>(bound(stored.last_mode, 0, kEffectCount - 1));
+        for (uint32_t i = 0; i < kParamCount; ++i) {
+            s.settings.params[i] = static_cast<int16_t>(
+                bound(stored.params[i], kParameters[i].min, kParameters[i].max));
+        }
+        return;
+    }
+
+    if (version == kStoreVersionV3) {
+        LegacySettingsV3 stored{};
+        if (s.p->app_store_read(0, &stored, offsetof(LegacySettingsV3, multi_fx_mode)) != RESONA_OK) {
+            return;
+        }
         if (stored.a4_tenths >= kA4MinTenths && stored.a4_tenths <= kA4MaxTenths) {
             s.settings.a4_tenths = stored.a4_tenths;
         }
@@ -244,7 +291,7 @@ void load_settings(State &s)
             for (int i = 0; i < count; ++i) assign_unique_cc(dest, i, src.cc[i]);
         }
         uint8_t multi = 0;
-        if (s.p->app_store_read(offsetof(Settings, multi_fx_mode), &multi, sizeof(multi)) == RESONA_OK) {
+        if (s.p->app_store_read(offsetof(LegacySettingsV3, multi_fx_mode), &multi, sizeof(multi)) == RESONA_OK) {
             s.settings.multi_fx_mode = multi == 1 ? 1u : 0u;
         }
         return;
@@ -459,10 +506,10 @@ int init(void *memory, const resona_platform *platform)
     auto &s = *static_cast<State *>(memory);
     s = {};
     s.p = platform;
-    s.mode = kEffectFeedbacker;
-    for (uint32_t i = 0; i < kParamCount; ++i) s.values[i] = kParameters[i].initial;
     if (platform->input_config) platform->input_config(RESONA_INPUT_SELECTOR, RESONA_INPUT_DOUBLE);
     load_settings(s);
+    s.mode = s.settings.last_mode;
+    for (uint32_t i = 0; i < kParamCount; ++i) s.values[i] = s.settings.params[i];
     s.page = s.settings.multi_fx_mode ? Page::Chain : Page::Effect;
     load_pack(s);
     return RESONA_OK;
@@ -547,6 +594,8 @@ void set_value(State &s, int mode, Parameter id, int value)
     if (send_param(s, id, actual)) {
         s.control_error = RESONA_OK;
         s.values[id] = value;
+        s.settings.params[id] = static_cast<int16_t>(value);
+        schedule_save(s);
         s.dirty = true;
     }
 }
@@ -624,7 +673,11 @@ void set_multi_fx_mode(State &s, bool enabled)
 void select_menu(State &s)
 {
     if (s.menu_row >= 0 && s.menu_row < kEffectCount) {
-        s.mode = s.menu_row;
+        if (s.mode != s.menu_row) {
+            s.mode = s.menu_row;
+            s.settings.last_mode = static_cast<uint8_t>(s.mode);
+            schedule_save(s);
+        }
         s.page = Page::Effect;
         s.row = 0;
     } else if (s.menu_row == kMenuTuner) {
@@ -672,8 +725,13 @@ void turn(State &s, uint32_t encoder, int delta)
         if (selector) {
             const int col = (kEffectCount - 1) - s.mode;
             const int next_col = bound(col + delta, 0, kEffectCount - 1);
-            s.mode = (kEffectCount - 1) - next_col;
-            update_led(s);
+            const int next_mode = (kEffectCount - 1) - next_col;
+            if (next_mode != s.mode) {
+                s.mode = next_mode;
+                s.settings.last_mode = static_cast<uint8_t>(s.mode);
+                schedule_save(s);
+                update_led(s);
+            }
         }
         break;
     case Page::Effect: {
