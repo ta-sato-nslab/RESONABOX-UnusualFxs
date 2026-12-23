@@ -91,7 +91,7 @@ enum Parameter : uint32_t {
     kFreqMix,
     kFreqLevel,
 
-    // 4) Glitch Repeater (10)
+    // 4) Glitch Repeater (11)
     kGlitchMode,
     kGlitchClock,
     kGlitchBpm,
@@ -100,7 +100,8 @@ enum Parameter : uint32_t {
     kGlitchSpeed,
     kGlitchJitter,
     kGlitchDecay,
-    kGlitchMix,
+    kGlitchDry,
+    kGlitchWet,
     kGlitchLevel,
 
     // 5) Slicer (5)
@@ -181,7 +182,8 @@ constexpr ParameterSpec kParameters[] = {
     {"Speed",     -12,    12,    0, "st"},
     {"Jitter",      0,   100,    0, "%"},
     {"Decay",       0,   100,  100, "%"},
-    {"Mix",         0,   100,  100, "%"},
+    {"Dry",         0,   100,    0, "%"},
+    {"Wet",         0,   100,  100, "%"},
     {"Level",     -24,    12,    0, "dB"},
 
     // Slicer
@@ -244,7 +246,7 @@ constexpr EffectMeta kEffects[kEffectCount] = {
     {kEffectFeedbacker,  "Feedbacker",      "FDBK", {255, 146,  43}, kFbFeedback,    8},
     {kEffectPitch,       "Pitch Bend",      "PTCH", {235,  65,  64}, kPitchShift,    6},
     {kEffectFreqShifter, "Freq Shifter",    "FREQ", { 34, 211, 238}, kFreqShiftHz,   6},
-    {kEffectGlitch,      "Glitch Repeater", "GLCH", { 46, 204, 113}, kGlitchMode,   10},
+    {kEffectGlitch,      "Glitch Repeater", "GLCH", { 46, 204, 113}, kGlitchMode,   11},
     {kEffectSlicer,      "Slicer",          "SLIC", { 55, 145, 242}, kSlicerPattern, 5},
     {kEffectRetrorizer,  "Retrorizer",      "RTRO", {234, 179,   8}, kRetroBand,    11},
     {kEffectTapeStop,    "Tape Stop",       "TAPE", {168,  85, 247}, kTapeMode,      6},

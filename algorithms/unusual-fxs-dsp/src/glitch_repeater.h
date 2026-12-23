@@ -25,7 +25,7 @@ public:
             buffer_[i] = 0;
         }
         write_ = 0;
-        wet_ = 0.0f;
+        fade_ = 0.0f;
         was_active_ = false;
         capture_end_ = 0;
         capture_len_ = 2400;
@@ -42,7 +42,7 @@ public:
 
     void configure(int mode, bool clock_direct, float bpm, int div,
                    float length_ms, float speed_st, float jitter_percent,
-                   float decay_percent, float mix_percent) {
+                   float decay_percent, float dry_percent, float wet_percent) {
         mode_ = clamp_int(mode, 0, 3);
         clock_direct_ = clock_direct;
         bpm_ = clamp_f(bpm, 40.0f, 300.0f);
@@ -51,7 +51,8 @@ public:
         speed_st_ = clamp_f(speed_st, -12.0f, 12.0f);
         jitter_ = clamp_f(jitter_percent, 0.0f, 100.0f) * 0.01f;
         decay_ = clamp_f(decay_percent, 0.0f, 100.0f) * 0.01f;
-        mix_ = clamp_f(mix_percent, 0.0f, 100.0f) * 0.01f;
+        dry_gain_ = clamp_f(dry_percent, 0.0f, 100.0f) * 0.01f;
+        wet_gain_ = clamp_f(wet_percent, 0.0f, 100.0f) * 0.01f;
         update_derived();
     }
 
@@ -77,11 +78,11 @@ public:
 
         // Smooth 5 ms wet/dry crossfade on active toggle.
         if (active) {
-            wet_ += fade_step_;
-            if (wet_ > 1.0f) wet_ = 1.0f;
+            fade_ += fade_step_;
+            if (fade_ > 1.0f) fade_ = 1.0f;
         } else {
-            wet_ -= fade_step_;
-            if (wet_ < 0.0f) wet_ = 0.0f;
+            fade_ -= fade_step_;
+            if (fade_ < 0.0f) fade_ = 0.0f;
         }
 
         // Keep recording live input while inactive so rising edge always has fresh audio.
@@ -91,8 +92,7 @@ public:
             write_ = (write_ + 1) & kMask;
         }
 
-        const float eff_mix = wet_ * mix_;
-        if (eff_mix <= 0.0f) {
+        if (fade_ <= 0.0f) {
             return dry;
         }
 
@@ -113,7 +113,8 @@ public:
             if (env_gain_ < 1.0e-6f) env_gain_ = 0.0f;
         }
 
-        const float out = dry + eff_mix * (wet_sample - dry);
+        const float processed = dry * dry_gain_ + wet_sample * wet_gain_;
+        const float out = dry + fade_ * (processed - dry);
         return sanitize(out);
     }
 
@@ -350,7 +351,8 @@ private:
     float speed_st_ = 0.0f;
     float jitter_ = 0.0f;
     float decay_ = 1.0f;
-    float mix_ = 1.0f;
+    float dry_gain_ = 0.0f;
+    float wet_gain_ = 1.0f;
 
     int base_slice_samples_ = 6000;
     float speed_ratio_ = 1.0f;
@@ -366,7 +368,7 @@ private:
     int freeze_offset_a_ = 0;
     int freeze_offset_b_ = 0;
     float env_gain_ = 1.0f;
-    float wet_ = 0.0f;
+    float fade_ = 0.0f;
     bool was_active_ = false;
     uint32_t rng_state_ = 0x51A7C39Du;
 };

@@ -30,31 +30,42 @@ int main() {
     constexpr float kFs = 48000.0f;
     constexpr float kTwoPi = 6.2831853f;
 
-    // 1. Dry bypass & mix=0% behavior.
+    // 1. Dry bypass & separate Dry/Wet level behavior.
     {
         GlitchRepeater g;
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 100.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 100.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         for (int i = 0; i < 2000; ++i) {
             const float x = 0.6f * std::sin(kTwoPi * 330.0f * (float(i) / kFs));
             const float y = g.process(x, false);
             check(std::fabs(y - x) < 1e-6f, "idle bypass matches dry input");
         }
 
-        // Mix = 0% returns dry even while active.
-        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 100.0f, 12.0f, 50.0f, 100.0f, 0.0f);
+        // Dry = 100%, Wet = 0% returns pure dry even while active.
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 100.0f, 12.0f, 50.0f, 100.0f, 100.0f, 0.0f);
         for (int i = 0; i < 4000; ++i) {
             const float x = 0.5f * std::sin(kTwoPi * 440.0f * (float(i) / kFs));
             const float y = g.process(x, true);
-            check(std::fabs(y - x) < 1e-6f, "mix=0 returns dry");
+            check(std::fabs(y - x) < 1e-6f, "Dry=100/Wet=0 returns pure dry");
         }
+
+        // Dry = 100%, Wet = 100% sums live dry input + captured wet loop simultaneously.
+        g.reset(kFs);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 50.0f, 0.0f, 0.0f, 100.0f, 100.0f, 100.0f);
+        for (int i = 0; i < 4800; ++i) {
+            g.process(0.5f, false); // capture constant +0.5
+        }
+        // Now play live dry +0.4 over captured +0.5 loop -> expect ~+0.9 after 5ms fade-in.
+        for (int i = 0; i < 500; ++i) g.process(0.4f, true);
+        const float sum_out = g.process(0.4f, true);
+        check(std::fabs(sum_out - 0.9f) < 0.02f, "Dry=100/Wet=100 sums live dry + captured loop");
     }
 
     // 2. Smooth 5ms active/bypass crossfade (no sudden jump when toggling).
     {
         GlitchRepeater g;
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 50.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 50.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         for (int i = 0; i < 4800; ++i) {
             g.process(0.8f, false);
         }
@@ -78,7 +89,7 @@ int main() {
         GlitchRepeater g;
         g.reset(kFs);
         // BPM mode: 120 BPM, div=2 (1/16) => 125 ms = 6000 samples.
-        g.configure(GlitchRepeater::kModeRepeat, false, 120.0f, 2, 100.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeRepeat, false, 120.0f, 2, 100.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         for (int i = 0; i < 12000; ++i) {
             g.process(0.5f * std::sin(kTwoPi * 400.0f * (float(i) / kFs)), false);
         }
@@ -99,7 +110,7 @@ int main() {
 
         // Distinct pre-ON burst immediately before active=true must repeat endlessly while input is silent.
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 125.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 125.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         // Feed 0.5s of silence, then a 125ms (6000-sample) 500 Hz burst right before ON.
         for (int i = 0; i < 24000; ++i) g.process(0.0f, false);
         for (int i = 0; i < 6000; ++i) {
@@ -120,7 +131,7 @@ int main() {
 
         // Now test decay=20% fades out.
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 100.0f, 0.0f, 0.0f, 20.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 100.0f, 0.0f, 0.0f, 20.0f, 0.0f, 100.0f);
         for (int i = 0; i < 10000; ++i) {
             g.process(0.5f * std::sin(kTwoPi * 400.0f * (float(i) / kFs)), false);
         }
@@ -133,7 +144,7 @@ int main() {
 
         // Speed +12 st doubles zero-crossing rate of a 250 Hz tone -> ~500 Hz.
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 200.0f, 12.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 200.0f, 12.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         for (int i = 0; i < 12000; ++i) {
             g.process(0.5f * std::sin(kTwoPi * 250.0f * (float(i) / kFs)), false);
         }
@@ -152,7 +163,7 @@ int main() {
     {
         GlitchRepeater g;
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeReverse, true, 120.0f, 2, 100.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeReverse, true, 120.0f, 2, 100.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         // Feed a 4800-sample rising ramp from -0.8 to +0.8.
         for (int i = 0; i < 4800; ++i) {
             const float ramp = -0.8f + 1.6f * (float(i) / 4799.0f);
@@ -174,7 +185,7 @@ int main() {
     {
         GlitchRepeater g;
         g.reset(kFs);
-        g.configure(GlitchRepeater::kModeFreeze, true, 120.0f, 2, 80.0f, 0.0f, 0.0f, 100.0f, 100.0f);
+        g.configure(GlitchRepeater::kModeFreeze, true, 120.0f, 2, 80.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
         for (int i = 0; i < 9600; ++i) {
             g.process(0.5f * std::sin(kTwoPi * 220.0f * (float(i) / kFs)), false);
         }
@@ -200,8 +211,8 @@ int main() {
         GlitchRepeater g_rep, g_scat;
         g_rep.reset(kFs);
         g_scat.reset(kFs);
-        g_rep.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 60.0f, 0.0f, 0.0f, 100.0f, 100.0f);
-        g_scat.configure(GlitchRepeater::kModeScatter, true, 120.0f, 2, 60.0f, 0.0f, 80.0f, 100.0f, 100.0f);
+        g_rep.configure(GlitchRepeater::kModeRepeat, true, 120.0f, 2, 60.0f, 0.0f, 0.0f, 100.0f, 0.0f, 100.0f);
+        g_scat.configure(GlitchRepeater::kModeScatter, true, 120.0f, 2, 60.0f, 0.0f, 80.0f, 100.0f, 0.0f, 100.0f);
 
         for (int i = 0; i < 16000; ++i) {
             const float x = 0.4f * std::sin(kTwoPi * (180.0f + 0.02f * i) * (float(i) / kFs));
@@ -228,7 +239,7 @@ int main() {
         for (int mode = 0; mode < 4; ++mode) {
             GlitchRepeater g;
             g.reset(kFs);
-            g.configure(mode, false, 40.0f, 0, 500.0f, -12.0f, 100.0f, 50.0f, 100.0f);
+            g.configure(mode, false, 40.0f, 0, 500.0f, -12.0f, 100.0f, 50.0f, 100.0f, 100.0f);
             for (int i = 0; i < 6000; ++i) {
                 float x = 0.5f * std::sin(float(i) * 0.05f);
                 if (i % 997 == 0) x = nan_v;

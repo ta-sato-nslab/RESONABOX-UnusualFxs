@@ -122,7 +122,8 @@ Momentary micro-looper and chord freezer with speed pitch-shift, jitter, and fee
 | Speed | -12 – +12 st | 0 st |
 | Jitter | 0 – 100 % | 0 % |
 | Decay | 0 – 100 % | 100 % |
-| Mix | 0 – 100 % | 100 % |
+| Dry | 0 – 100 % | 0 % |
+| Wet | 0 – 100 % | 100 % |
 | Level | -24 – +12 dB | 0 dB |
 
 ### 5. Slicer

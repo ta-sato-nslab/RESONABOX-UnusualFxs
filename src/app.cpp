@@ -187,7 +187,8 @@ int visible_effect_params(const State &s, int mode, Parameter *out)
         out[n++] = kGlitchSpeed;
         out[n++] = kGlitchJitter;
         out[n++] = kGlitchDecay;
-        out[n++] = kGlitchMix;
+        out[n++] = kGlitchDry;
+        out[n++] = kGlitchWet;
         out[n++] = kGlitchLevel;
         return n;
     }
@@ -263,7 +264,12 @@ void load_settings(State &s)
             dest.switch_cc = static_cast<int8_t>(bound(src.switch_cc, -1, 127));
             dest.sync = has_tempo_sync(mode) && src.sync == 1 ? 1u : 0u;
             for (int i = 0; i < kMaxEffectParams; ++i) dest.cc[i] = -1;
-            if (mode == kEffectRetrorizer) {
+            if (mode == kEffectGlitch) {
+                // v2 Glitch had 10 params (0..7 = Mode..Decay, 8 = Mix, 9 = Level).
+                // v3 replaces Mix with Dry(8)/Wet(9) and shifts Level to 10.
+                for (int i = 0; i < 8; ++i) assign_unique_cc(dest, i, src.cc[i]);
+                assign_unique_cc(dest, 10, src.cc[9]);
+            } else if (mode == kEffectRetrorizer) {
                 // v2 Retrorizer had 10 params (0..8 = Band..Mix, 9 = Level).
                 // v3 inserts kRetroOffTime at 9 and shifts kRetroLevel to 10.
                 for (int i = 0; i < 9; ++i) assign_unique_cc(dest, i, src.cc[i]);

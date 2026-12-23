@@ -112,7 +112,8 @@ void apply_effect_config(State &s, int eff) {
                                v[kGlitchSpeed],
                                v[kGlitchJitter],
                                v[kGlitchDecay],
-                               v[kGlitchMix]);
+                               v[kGlitchDry],
+                               v[kGlitchWet]);
             s.gains[kEffectGlitch] = resona_db_to_lin(v[kGlitchLevel]);
             break;
         case kEffectSlicer:
