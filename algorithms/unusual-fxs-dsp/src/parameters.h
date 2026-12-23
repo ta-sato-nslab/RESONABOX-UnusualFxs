@@ -6,7 +6,7 @@ namespace momentary_fx {
 
 constexpr char kPackId[] = "org.nslab.unusual-fxs.fx.dsp";
 constexpr char kPackName[] = "UnusualFxs DSP";
-constexpr char kVersion[] = "0.5.5";
+constexpr char kVersion[] = "0.5.6";
 
 constexpr int kA4MinTenths = 4250;
 constexpr int kA4MaxTenths = 4550;

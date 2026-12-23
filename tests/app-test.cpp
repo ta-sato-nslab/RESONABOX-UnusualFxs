@@ -295,12 +295,12 @@ void test_encoder_acceleration(const resona_app *app, void *state, const resona_
     turn(1, 640); assert(logical_values[kSlicerLevel] == 9);
     turn(20, 650); assert(logical_values[kSlicerLevel] == 120);
 
-    // Pitch MIDI via MIDI Settings submenu
+    // Pitch MIDI via MIDI Settings submenu (default Pitch switch CC = 81)
     select_midi(app, state, kEffectPitch);
     turn(1, 700);
-    turn(1, 740); // 80 + 1 + 8 = 89
-    cc(app, state, 89, 127); assert(performance_value & (1 << kEffectPitch));
-    cc(app, state, 89, 0); assert(!(performance_value & (1 << kEffectPitch)));
+    turn(1, 740); // 81 + 1 + 8 = 90
+    cc(app, state, 90, 127); assert(performance_value & (1 << kEffectPitch));
+    cc(app, state, 90, 0); assert(!(performance_value & (1 << kEffectPitch)));
     row(1);
     turn(1, 750); // Tempo Sync stays boolean.
     turn(-1, 760);
@@ -340,9 +340,9 @@ void test_v1_migration_and_tuner(const resona_app *app, void *state, resona_plat
     cc(app, state, 90, 127);
     cc(app, state, 91, 127);
     assert(performance_value == ((1 << kEffectPitch) | (1 << kEffectSlicer)));
-    cc(app, state, 82, 127); // Feedbacker default CC 82
+    cc(app, state, 80, 127); // Feedbacker default CC 80
     assert(performance_value == ((1 << kEffectFeedbacker) | (1 << kEffectPitch) | (1 << kEffectSlicer)));
-    cc(app, state, 82, 0);
+    cc(app, state, 80, 0);
 
     // Tuner A4 reference adjust & v2 save/reload
     select_menu(app, state, kEffectCount); // Tuner
@@ -714,6 +714,44 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     assert(logical_values[kPitchLevel] == 0);
     assert(logical_values[kFbLevel] == 0);
 
+    // Verify CC 87 toggles Tuner ON (>= 64) and OFF (< 64) restoring active effects & LED.
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Close menu
+    cc(app, state, 81, 127); // Pitch ON (default CC 81)
+    assert(performance_value == (1 << kEffectPitch) && led.red == 235);
+    cc(app, state, 87, 127); // Tuner ON via MIDI CC 87
+    assert(performance_value == tuner_code(kA4DefaultTenths) && led.brightness == 0);
+    cc(app, state, 87, 0); // Tuner OFF via MIDI CC 87 -> restores Pitch & LED
+    assert(performance_value == (1 << kEffectPitch) && led.red == 235);
+    cc(app, state, 81, 0);
+
+    // Edit Tuner CC via MIDI Settings submenu (row 7), save, and reload.
+    select_midi(app, state, kEffectCount); // Row 7 = Tuner
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 3, 600); // 87 -> 90
+    app->frame(state, 700); // Save debounced
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    cc(app, state, 87, 127); // Old CC 87 ignored
+    assert(performance_value == 0);
+    cc(app, state, 90, 127); // New CC 90 enters Tuner
+    assert(performance_value == tuner_code(kA4DefaultTenths));
+    cc(app, state, 90, 0);
+    assert(performance_value == 0);
+
+    // Verify v5 (0x4d465805u) -> v6 migration preserves settings and defaults tuner_cc = 87.
+    v4.version = 0x4d465805u;
+    v4.params[kPitchLevel] = -25; // Already tenths in v5 (-2.5 dB)
+    std::memcpy(storage, &v4, sizeof(v4));
+    stored_bytes = sizeof(v4);
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    assert(logical_values[kPitchLevel] == -25);
+    cc(app, state, 87, 127); // Default tuner_cc = 87 works after v5->v6 migration
+    assert(performance_value == tuner_code(4400));
+    cc(app, state, 87, 0);
+    assert(performance_value == 0);
+
     platform->app_store_read = nullptr;
     platform->app_store_write = nullptr;
 }
@@ -751,9 +789,8 @@ int main()
         assert(logical_values[i] == kParameters[i].initial);
     }
 
-    // Default switch CCs for all 7 effects work independently regardless of screen.
-    // Feedbacker=82, Pitch=80, FreqShifter=83, Glitch=84, Slicer=81, Retrorizer=85, TapeStop=86
-    const uint8_t switch_ccs[kEffectCount] = {82, 80, 83, 84, 81, 85, 86};
+    // Default switch CCs for all 7 effects in sequential order 80..86 work independently.
+    const uint8_t switch_ccs[kEffectCount] = {80, 81, 82, 83, 84, 85, 86};
     int expected_mask = 0;
     for (int i = 0; i < kEffectCount; ++i) {
         cc(app, state, switch_ccs[i], 64);
@@ -763,7 +800,7 @@ int main()
     // Current screen is Feedbacker (0, Amber) and it is active -> Amber LED.
     assert(led.brightness > 0 && led.red == 255 && led.green == 146 && led.blue == 43);
     // Turn off Feedbacker -> LED falls back to first active effect: Pitch Bend (Red).
-    cc(app, state, 82, 0);
+    cc(app, state, 80, 0);
     expected_mask &= ~(1 << kEffectFeedbacker);
     assert(performance_value == expected_mask);
     assert(led.brightness > 0 && led.red == 235 && led.green == 65 && led.blue == 64);
@@ -785,7 +822,7 @@ int main()
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_LONG);
 
     // Switch screens while retaining active state + Tuner mute/restore
-    cc(app, state, 80, 127);
+    cc(app, state, 81, 127);
     select_menu(app, state, kEffectSlicer);
     assert(performance_value == (1 << kEffectPitch));
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK);
@@ -794,13 +831,13 @@ int main()
     assert(performance_value == tuner_code(kA4DefaultTenths) && led.brightness == 0);
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK);
     assert(performance_value == ((1 << kEffectPitch) | (1 << kEffectSlicer)) && led.blue == 242);
-    cc(app, state, 80, 0);
     cc(app, state, 81, 0);
+    cc(app, state, 84, 0);
     assert(performance_value == 0);
 
     // Pitch MIDI settings + Tempo Sync while viewing Slicer
     select_midi(app, state, kEffectPitch);
-    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 12); // Pitch switch CC 92
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 11); // Pitch switch CC 81 -> 92
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 1);
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 1); // Sync on
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 1);
@@ -808,7 +845,7 @@ int main()
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Back to MidiMenu
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Back to Menu
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Close menu (back to Slicer)
-    cc(app, state, 80, 127);
+    cc(app, state, 81, 127);
     assert(performance_value == 0);
     cc(app, state, 92, 64);
     assert(performance_value == (1 << kEffectPitch));
@@ -828,13 +865,13 @@ int main()
 
     // Sharing a switch CC across effects controls both simultaneously.
     select_midi(app, state, kEffectPitch);
-    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, -11); // 92 -> 81 (same as Slicer)
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, -8); // 92 -> 84 (same as Slicer)
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Back to MidiMenu
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Back to Menu
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Close Menu
-    cc(app, state, 81, 127);
+    cc(app, state, 84, 127);
     assert(performance_value == ((1 << kEffectPitch) | (1 << kEffectSlicer)));
-    cc(app, state, 81, 63);
+    cc(app, state, 84, 63);
     assert(performance_value == 0);
 
     // Exercise telemetry handoff, Pitch/Slicer displays, scrolling, and v1->v2 migration.

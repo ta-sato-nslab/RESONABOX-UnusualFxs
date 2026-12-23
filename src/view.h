@@ -293,7 +293,7 @@ inline void draw_view(resona_ui *u, const View &v) {
                             effect_accent(v.mode);
 
     char upper_name[20]{};
-    const char *raw_name = (v.mode >= 0 && v.mode < kEffectCount) ? kEffects[v.mode].name : "";
+    const char *raw_name = (v.mode >= 0 && v.mode < kEffectCount) ? kEffects[v.mode].name : "Tuner";
     view_upper(raw_name, upper_name, sizeof(upper_name));
 
     if (v.page == Page::Chain) {

@@ -15,21 +15,24 @@ constexpr int kMenuMidi = kEffectCount + 2;        // 9
 constexpr int kMenuReset = kEffectCount + 3;       // 10
 constexpr int kMenuCount = kEffectCount + 4;       // 11
 constexpr int kFootswitch = 2;
+constexpr int kMidiMenuTuner = kEffectCount;       // 7
+constexpr int kMidiMenuCount = kEffectCount + 1;   // 8
 constexpr uint32_t kStoreVersionV1 = 0x4d465801u;
 constexpr uint32_t kStoreVersionV2 = 0x4d465802u;
 constexpr uint32_t kStoreVersionV3 = 0x4d465803u;
 constexpr uint32_t kStoreVersionV4 = 0x4d465804u;
-constexpr uint32_t kStoreVersion = 0x4d465805u;
+constexpr uint32_t kStoreVersionV5 = 0x4d465805u;
+constexpr uint32_t kStoreVersion = 0x4d465806u;
 constexpr uint32_t kSaveDelayMs = 650;
 constexpr int kDisplayRows = 6;
 constexpr int kMaxEffectParams = 11;
 constexpr int kMidiEncoderBase = kParamCount;
-constexpr int kTunerEncoderTarget = kMidiEncoderBase + kEffectCount * (kMaxEffectParams + 2);
-constexpr char kAppVersion[] = "0.5.5";
+constexpr int kTunerEncoderTarget = kMidiEncoderBase + kMidiMenuCount * (kMaxEffectParams + 2);
+constexpr char kAppVersion[] = "0.5.6";
 
-// Default MIDI switch CCs in EffectId order (0..6):
-// Feedbacker=82, Pitch=80, FreqShifter=83, Glitch=84, Slicer=81, Retrorizer=85, TapeStop=86
-constexpr int8_t kDefaultSwitchCc[kEffectCount] = {82, 80, 83, 84, 81, 85, 86};
+// Default MIDI switch CCs in exact chain/menu order (0..6 -> 80..86, Tuner -> 87).
+constexpr int8_t kDefaultSwitchCc[kEffectCount] = {80, 81, 82, 83, 84, 85, 86};
+constexpr int8_t kDefaultTunerCc = 87;
 
 struct MidiSettings {
     int8_t switch_cc;
@@ -44,6 +47,7 @@ struct Settings {
     uint8_t multi_fx_mode;
     uint8_t last_mode;
     int16_t params[kParamCount];
+    int8_t tuner_cc;
 };
 
 // v0.5.3 storage layout for migration (before parameter & last_mode persistence).
@@ -226,6 +230,7 @@ void init_default_settings(Settings &settings)
     settings.version = kStoreVersion;
     settings.a4_tenths = kA4DefaultTenths;
     settings.last_mode = kEffectFeedbacker;
+    settings.tuner_cc = kDefaultTunerCc;
     for (int mode = 0; mode < kEffectCount; ++mode) {
         auto &midi = settings.midi[mode];
         midi.switch_cc = kDefaultSwitchCc[mode];
@@ -261,9 +266,9 @@ void load_settings(State &s)
     uint32_t version = 0;
     if (s.p->app_store_read(0, &version, sizeof(version)) != RESONA_OK) return;
 
-    if (version == kStoreVersion || version == kStoreVersionV4) {
+    if (version == kStoreVersion || version == kStoreVersionV5 || version == kStoreVersionV4) {
         Settings stored{};
-        if (s.p->app_store_read(0, &stored, sizeof(stored)) != RESONA_OK) return;
+        if (s.p->app_store_read(0, &stored, offsetof(Settings, tuner_cc)) != RESONA_OK) return;
         if (stored.a4_tenths >= kA4MinTenths && stored.a4_tenths <= kA4MaxTenths) {
             s.settings.a4_tenths = stored.a4_tenths;
         }
@@ -284,6 +289,12 @@ void load_settings(State &s)
             if (version == kStoreVersionV4 && is_level_param(id)) val *= 10;
             s.settings.params[i] = static_cast<int16_t>(
                 bound(val, kParameters[i].min, kParameters[i].max));
+        }
+        if (version == kStoreVersion) {
+            int8_t tcc = kDefaultTunerCc;
+            if (s.p->app_store_read(offsetof(Settings, tuner_cc), &tcc, sizeof(tcc)) == RESONA_OK) {
+                s.settings.tuner_cc = static_cast<int8_t>(bound(tcc, -1, 127));
+            }
         }
         return;
     }
@@ -624,9 +635,27 @@ void receive_midi(State &s, const resona_app_event &ev)
         return;
     }
     if (midi.len != 3 || (midi.data[0] & 0xf0u) != 0xb0u ||
-        midi.data[1] > 127 || midi.data[2] > 127 || s.page == Page::Tuner) return;
+        midi.data[1] > 127 || midi.data[2] > 127) return;
     const int cc = midi.data[1];
     const int value = midi.data[2];
+    if (s.settings.tuner_cc >= 0 && cc == s.settings.tuner_cc) {
+        const bool on = value >= 64;
+        if (on && s.page != Page::Tuner) {
+            if (send_performance(s, tuner_code(s.settings.a4_tenths))) {
+                s.page = Page::Tuner;
+                s.dirty = true;
+                update_led(s);
+            }
+        } else if (!on && s.page == Page::Tuner) {
+            if (send_performance(s, active_mask(s))) {
+                s.page = s.settings.multi_fx_mode ? Page::Chain : Page::Effect;
+                s.dirty = true;
+                update_led(s);
+            }
+        }
+        return;
+    }
+    if (s.page == Page::Tuner) return;
     for (int mode = 0; mode < kEffectCount; ++mode) {
         const auto &m = s.settings.midi[mode];
         if (cc == m.switch_cc) {
@@ -647,11 +676,19 @@ void receive_midi(State &s, const resona_app_event &ev)
 
 int midi_row_count(int mode)
 {
+    if (mode == kMidiMenuTuner) return 1;
     return parameter_count(mode) + (has_tempo_sync(mode) ? 2 : 1);
 }
 
 void edit_midi(State &s, int delta)
 {
+    if (s.midi_mode == kMidiMenuTuner) {
+        const int next = bound(int(s.settings.tuner_cc) + delta, -1, 127);
+        if (int(s.settings.tuner_cc) == next) return;
+        s.settings.tuner_cc = static_cast<int8_t>(next);
+        schedule_save(s);
+        return;
+    }
     auto &m = s.settings.midi[s.midi_mode];
     const bool sync_row = has_tempo_sync(s.midi_mode) && s.midi_row == 1;
     if (sync_row) {
@@ -807,7 +844,7 @@ void turn(State &s, uint32_t encoder, int delta)
         }
         break;
     case Page::MidiMenu:
-        if (selector) s.midi_mode = bound(s.midi_mode + delta, 0, kEffectCount - 1);
+        if (selector) s.midi_mode = bound(s.midi_mode + delta, 0, kMidiMenuCount - 1);
         break;
     case Page::ConfirmReset:
         if (selector) s.confirm_row = bound(s.confirm_row + delta, 0, 1);
@@ -817,7 +854,8 @@ void turn(State &s, uint32_t encoder, int delta)
         if (selector) {
             s.midi_row = bound(s.midi_row + delta, 0, rows - 1);
         } else {
-            const bool is_sync = has_tempo_sync(s.midi_mode) && s.midi_row == 1;
+            const bool is_sync = s.midi_mode != kMidiMenuTuner &&
+                                 has_tempo_sync(s.midi_mode) && s.midi_row == 1;
             if (!is_sync) {
                 const int target = kMidiEncoderBase + s.midi_mode * (kMaxEffectParams + 2) + s.midi_row;
                 delta = enc2_delta(s, target, delta);
@@ -1027,7 +1065,9 @@ void frame(void *memory, uint32_t elapsed_ms)
 
     View v{};
     v.page = s.page;
-    v.mode = (s.page == Page::Midi || s.page == Page::MidiMenu) ? s.midi_mode : s.mode;
+    v.mode = (s.page == Page::Midi || s.page == Page::MidiMenu)
+                 ? (s.midi_mode < kEffectCount ? s.midi_mode : -1)
+                 : s.mode;
     v.menu_accent_mode = s.menu_row < kEffectCount ? s.menu_row : -1;
     v.locked = s.locked;
     v.active = s.active[s.mode];
@@ -1115,46 +1155,64 @@ void frame(void *memory, uint32_t elapsed_ms)
     } else if (s.page == Page::ConfirmReset) {
         v.selected = s.confirm_row;
     } else if (s.page == Page::MidiMenu) {
-        v.total = kEffectCount;
+        v.total = kMidiMenuCount;
         v.selected = s.midi_mode;
-        v.first = scroll_first(s.midi_mode, kEffectCount, kDisplayRows);
-        v.count = kEffectCount - v.first;
+        v.first = scroll_first(s.midi_mode, kMidiMenuCount, kDisplayRows);
+        v.count = kMidiMenuCount - v.first;
         if (v.count > kDisplayRows) v.count = kDisplayRows;
         for (int i = 0; i < v.count; ++i) {
             const int m = v.first + i;
-            const int cc = s.settings.midi[m].switch_cc;
-            if (cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
-            else s.p->format(text[i], sizeof(text[i]), "CC %d", cc);
-            v.rows[i] = {kEffects[m].name, text[i]};
+            if (m == kMidiMenuTuner) {
+                const int cc = s.settings.tuner_cc;
+                if (cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
+                else s.p->format(text[i], sizeof(text[i]), "CC %d", cc);
+                v.rows[i] = {"Tuner", text[i]};
+            } else {
+                const int cc = s.settings.midi[m].switch_cc;
+                if (cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
+                else s.p->format(text[i], sizeof(text[i]), "CC %d", cc);
+                v.rows[i] = {kEffects[m].name, text[i]};
+            }
         }
     } else if (s.page == Page::Midi) {
-        const auto &midi = s.settings.midi[s.midi_mode];
-        const bool syncable = has_tempo_sync(s.midi_mode);
-        const int total = midi_row_count(s.midi_mode);
-        s.midi_row = bound(s.midi_row, 0, total - 1);
-        v.total = total;
-        v.selected = s.midi_row;
-        v.first = scroll_first(s.midi_row, total, kDisplayRows);
-        v.count = total - v.first;
-        if (v.count > kDisplayRows) v.count = kDisplayRows;
-        for (int i = 0; i < v.count; ++i) {
-            const int logical = v.first + i;
-            if (logical == 0) {
-                if (midi.switch_cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
-                else s.p->format(text[i], sizeof(text[i]), "CC %d", midi.switch_cc);
-                v.rows[i] = {"ON/OFF", text[i]};
-                continue;
+        if (s.midi_mode == kMidiMenuTuner) {
+            v.total = 1;
+            v.selected = 0;
+            v.first = 0;
+            v.count = 1;
+            const int cc = s.settings.tuner_cc;
+            if (cc < 0) s.p->format(text[0], sizeof(text[0]), "--");
+            else s.p->format(text[0], sizeof(text[0]), "CC %d", cc);
+            v.rows[0] = {"ON/OFF", text[0]};
+        } else {
+            const auto &midi = s.settings.midi[s.midi_mode];
+            const bool syncable = has_tempo_sync(s.midi_mode);
+            const int total = midi_row_count(s.midi_mode);
+            s.midi_row = bound(s.midi_row, 0, total - 1);
+            v.total = total;
+            v.selected = s.midi_row;
+            v.first = scroll_first(s.midi_row, total, kDisplayRows);
+            v.count = total - v.first;
+            if (v.count > kDisplayRows) v.count = kDisplayRows;
+            for (int i = 0; i < v.count; ++i) {
+                const int logical = v.first + i;
+                if (logical == 0) {
+                    if (midi.switch_cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
+                    else s.p->format(text[i], sizeof(text[i]), "CC %d", midi.switch_cc);
+                    v.rows[i] = {"ON/OFF", text[i]};
+                    continue;
+                }
+                if (syncable && logical == 1) {
+                    v.rows[i] = {"Tempo Sync", midi.sync ? "ON" : "OFF"};
+                    continue;
+                }
+                const int local_idx = logical - (syncable ? 2 : 1);
+                const auto id = mode_parameter(s.midi_mode, local_idx);
+                const int cc = midi.cc[local_idx];
+                if (cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
+                else s.p->format(text[i], sizeof(text[i]), "CC %d", cc);
+                v.rows[i] = {kParameters[id].name, text[i]};
             }
-            if (syncable && logical == 1) {
-                v.rows[i] = {"Tempo Sync", midi.sync ? "ON" : "OFF"};
-                continue;
-            }
-            const int local_idx = logical - (syncable ? 2 : 1);
-            const auto id = mode_parameter(s.midi_mode, local_idx);
-            const int cc = midi.cc[local_idx];
-            if (cc < 0) s.p->format(text[i], sizeof(text[i]), "--");
-            else s.p->format(text[i], sizeof(text[i]), "CC %d", cc);
-            v.rows[i] = {kParameters[id].name, text[i]};
         }
     }
 
