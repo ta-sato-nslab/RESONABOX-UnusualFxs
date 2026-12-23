@@ -147,7 +147,7 @@ struct ParameterSpec {
 
 constexpr ParameterSpec kParameters[] = {
     // Feedbacker
-    {"Feedback",    0,   100,   75, "%"},
+    {"Feedback",    0,   100,   80, "%"},
     {"Tone",        0,   100,   55, "%"},
     {"Low Cut",    80,   600,  160, "Hz"},
     {"Drive",       0,   100,   50, "%"},

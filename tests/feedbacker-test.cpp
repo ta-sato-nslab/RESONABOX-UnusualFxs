@@ -33,14 +33,14 @@ int main() {
         assert(max_abs < 1e-4f);
     }
 
-    // 3. Real-world guitar scenario with defaults (Feedback=75%, Drive=50%, Rise=3.0s, Return=50ms, Mix=100%):
+    // 3. Real-world guitar scenario with defaults (Feedback=80%, Drive=50%, Rise=3.0s, Return=50ms, Mix=100%):
     //    0.35s guitar-like tone burst (amp 0.25), then 3.5s silence while active=true.
     //    Output at t = 3.0..3.5s must be strongly sustained (no fading out / 尻つぼみ),
     //    and releasing (active=false) decays cleanly over Return (50 ms).
     {
         Feedbacker fb;
         fb.reset(kSr);
-        fb.configure(75.0f, 55.0f, 160.0f, 50.0f, 3000.0f, 50.0f, 100.0f);
+        fb.configure(80.0f, 55.0f, 160.0f, 50.0f, 3000.0f, 50.0f, 100.0f);
         const int burst_samples = int(0.35f * kSr);
         const int total_on = int(3.85f * kSr); // 0.35s burst + 3.5s silence
         const int measure_start = int(3.35f * kSr); // t = 3.0..3.5s into silence
