@@ -71,18 +71,20 @@ int main() {
     s.advance(word(20), 4800, 48000.f);
     auto sharp = s.snapshot();
     assert(sharp.note == 69 && sharp.cents_tenths > 180 && sharp.cents_tenths < 220);
-    assert(!sharp.needle_centered && sharp.phase > 0 && sharp.phase < 512);
+    // Reversed direction: sharp (+20 cents) moves phase backward (wraps > 512).
+    assert(!sharp.needle_centered && sharp.phase > 512);
     s.advance(word(20), 4800, 48000.f);
-    assert(s.snapshot().phase > sharp.phase);
+    assert(s.snapshot().phase < sharp.phase);
     auto phase = s.snapshot().phase;
     s.advance(word(0.7f), 48000, 48000.f);
     assert(s.snapshot().needle_centered && s.snapshot().phase != phase);
+    // High sensitivity near ±1 cent: ±0.7 cents moves ~0.425 periods/s (> 300/1024 phase units in 1s).
     s.reset();
     s.advance(word(-0.7f), 48000, 48000.f);
-    assert(s.snapshot().needle_centered && s.snapshot().phase > 512);
+    assert(s.snapshot().needle_centered && s.snapshot().phase > 300 && s.snapshot().phase < 512);
     s.reset();
     s.advance(word(-20), 4800, 48000.f);
-    assert(s.snapshot().phase > 512);
+    assert(s.snapshot().phase > 0 && s.snapshot().phase < 512);
     s.reset();
     // One pitch-word step near A5 is about 0.06 cents.
     s.advance(440 * 64 + 1, 480000, 48000.f);

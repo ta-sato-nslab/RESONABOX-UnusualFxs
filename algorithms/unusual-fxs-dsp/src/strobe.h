@@ -52,10 +52,10 @@ public:
             cents_ = cents;
         }
         if (sample_rate >= 1000.f && sample_rate <= 1000000.f && raw_cents_ != 0.f) {
-            // The ±50-cent range caps movement at four periods per second.
-            const float rate = raw_cents_ * .08f;
+            // Reversed direction with sensitive soft-saturating speed curve near 0 cents
+            // (~0.59 periods/s at ±1 cent, capped ~5.42 periods/s at ±50 cents).
+            const float rate = -(raw_cents_ * 0.65f) / (1.0f + resona_fabsf(raw_cents_) * 0.10f);
             float turns = rate * ((float)frames / sample_rate);
-            // At most 4 * UINT32_MAX / 1000 turns, within int range.
             turns -= (float)(int32_t)turns;
             phase_ += turns;
             if (phase_ >= 1.f) phase_ -= 1.f;
