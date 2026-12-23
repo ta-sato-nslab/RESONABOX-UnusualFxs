@@ -94,7 +94,8 @@ int draw_effect(uint32_t, uint32_t)
         words[2] = 180; // -6.0 semitones
         words[3] = 3;
         words[4] = 500u | (input_peak_fixture ? kTelemetryFlagInputPeak : 0u); // Retrorizer 50% fill + peak flag
-        words[5] = words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ kTelemetryCheck;
+        words[5] = 500u; // Tape Stop 50% fill
+        words[6] = words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ words[5] ^ kTelemetryCheck;
     }
     return RESONA_OK;
 }
@@ -426,7 +427,12 @@ void test_scrolling_and_new_effects(const resona_app *app, void *state, resona_p
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 5, 400);
     assert(logical_values[kGlitchLengthMs] == 130);
 
-    // Tape Stop: Tempo Sync scales Stop/Start Time (via MIDI Settings submenu)
+    // Tape Stop: left-to-right purple fill on Page::Effect at 500/1000 = 160px, plus Tempo Sync
+    select_menu(app, state, kEffectTapeStop);
+    app->frame(state, 16);
+    assert(display[167 * 320 + 159] == RESONA_RGB(168, 85, 247));
+    assert(display[167 * 320 + 160] == RESONA_RGB(16, 22, 30));
+
     select_midi(app, state, kEffectTapeStop);
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 1); // Tempo Sync
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 1); // ON
@@ -483,16 +489,15 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     // Verify Tape Stop vertical label is "TSTOP" (no hyphen).
     assert(std::strcmp(kChainVerticalLabels[kEffectTapeStop], "TSTOP") == 0);
 
-    // Verify right-to-left Pitch Bend & Retrorizer columns bottom-to-top fill from telemetry (500 -> ~half height):
-    // col 5 (Pitch Bend, x = 3 + 5*45 = 228, y = 20..143, fill_y = 82).
-    // col 1 (Retrorizer, x = 3 + 1*45 = 48, y = 20..143, fill_y = 82).
+    // Verify right-to-left Pitch Bend, Retrorizer & Tape Stop columns bottom-to-top fill (500 -> ~half height):
+    // col 5 (Pitch Bend, x = 228), col 1 (Retrorizer, x = 48), col 0 (Tape Stop, x = 3), fill_y = 82.
     app->frame(state, 16);
     assert(display[28 * 320 + 235] == RESONA_RGB(26, 35, 47));
     assert(display[130 * 320 + 235] == RESONA_RGB(235, 65, 64));
     assert(display[28 * 320 + 55] == RESONA_RGB(26, 35, 47));
     assert(display[130 * 320 + 55] == RESONA_RGB(234, 179, 8));
-    // Leftmost col 0 (Tape Stop, x = 3) is inactive -> dark slot_bg (not Purple) at interior.
     assert(display[28 * 320 + 10] == RESONA_RGB(26, 35, 47));
+    assert(display[130 * 320 + 10] == RESONA_RGB(168, 85, 247));
 
     // Move all the way left (-10 -> clamped to col 0 = Tape Stop) and toggle ON via footswitch.
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, -10);

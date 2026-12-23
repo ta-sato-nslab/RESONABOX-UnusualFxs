@@ -7,9 +7,10 @@ namespace momentary_fx {
 
 // Tape Stop effect with compact int16_t ring buffer (64 KB).
 // Modes:
-//   0 = Stop   : decelerate to 0 and hold silent until OFF, then accelerate in Start Time (or instant if 0).
-//   1 = Bounce : decelerate to 0, then automatically bounce back up to 1.0x speed.
-//   2 = Half   : decelerate to 0.5x speed and hold while active, then return to 1.0x.
+//   0 = Stop       : decelerate over Stop Time to silence while ON; instant recovery on OFF.
+//   1 = Stop/Start : decelerate over Stop Time to silence while ON; accelerate back over Start Time (or Stop Time if 0) on OFF.
+//   2 = Bounce     : decelerate to 0, then automatically bounce back up to 1.0x speed over Start Time (or Stop Time if 0).
+//   3 = Half       : decelerate to 0.5x speed and hold while ON; return to 1.0x over Start Time (or instant if 0).
 class TapeStop {
 public:
     static float curve(float t, float percent) {
@@ -36,7 +37,7 @@ public:
 
     void configure(int mode, float stop_ms, float start_ms,
                    float curve_percent, float mix_percent) {
-        mode_ = mode < 0 ? 0 : (mode > 2 ? 2 : mode);
+        mode_ = mode < 0 ? 0 : (mode > 3 ? 3 : mode);
         stop_ms_ = clampf(stop_ms, 50.0f, 2000.0f);
         start_ms_ = clampf(start_ms, 0.0f, 2000.0f);
         curve_percent_ = clampf(curve_percent, -100.0f, 100.0f);
@@ -63,14 +64,32 @@ public:
             if (progress_ <= 0.0f) {
                 lag_ = 0.0f;
             }
-            if (mode_ == 1) {
+            if (mode_ == 2) {
                 bounce_phase_ = 1; // 1 = decelerating, 2 = bouncing back, 0 = done
             }
         }
 
         // Advance progress_ according to mode.
-        if (mode_ == 1) {
-            // Bounce mode
+        if (mode_ == 0) {
+            // Mode 0 (Stop): decelerate to 1.0 while ON, instant recovery on OFF.
+            if (active) {
+                progress_ += stop_step_;
+                if (progress_ > 1.0f) progress_ = 1.0f;
+            } else {
+                progress_ = 0.0f;
+            }
+        } else if (mode_ == 1) {
+            // Mode 1 (Stop/Start): decelerate while ON, always ramp back up on OFF.
+            if (active) {
+                progress_ += stop_step_;
+                if (progress_ > 1.0f) progress_ = 1.0f;
+            } else {
+                const float step = start_step_ > 0.0f ? start_step_ : stop_step_;
+                progress_ -= step;
+                if (progress_ < 0.0f) progress_ = 0.0f;
+            }
+        } else if (mode_ == 2) {
+            // Mode 2 (Bounce): decelerate to 1.0 then bounce back to 0.0 automatically.
             if (active) {
                 if (bounce_phase_ == 1) {
                     progress_ += stop_step_;
@@ -96,7 +115,7 @@ public:
                 }
             }
         } else {
-            // Mode 0 (Stop) and Mode 2 (Half)
+            // Mode 3 (Half): decelerate to 0.5x while ON, return over Start Time (or instant if 0).
             if (active) {
                 progress_ += stop_step_;
                 if (progress_ > 1.0f) progress_ = 1.0f;
@@ -111,7 +130,7 @@ public:
         }
 
         // Smooth wet crossfade.
-        const bool engaged = (mode_ == 1) ? (bounce_phase_ != 0 || progress_ > 0.0f)
+        const bool engaged = (mode_ == 2) ? (bounce_phase_ != 0 || progress_ > 0.0f)
                                           : (active || progress_ > 0.0f);
         if (engaged) {
             wet_ += fade_step_;
@@ -129,7 +148,7 @@ public:
 
         // Compute instantaneous tape playback speed.
         const float c = curve(progress_, curve_percent_);
-        const float min_speed = (mode_ == 2) ? 0.5f : 0.0f;
+        const float min_speed = (mode_ == 3) ? 0.5f : 0.0f;
         const float speed = 1.0f - (1.0f - min_speed) * c;
 
         // Advance read lag relative to write pointer.
@@ -139,7 +158,7 @@ public:
         constexpr float kMaxLag = static_cast<float>(kCapacity - 4);
         float wet_sample = 0.0f;
 
-        if (mode_ == 2) {
+        if (mode_ == 3) {
             // In Half mode, if held indefinitely, wrap smoothly over a 512-sample overlap window.
             constexpr float kWrapSpan = static_cast<float>(kCapacity - 1024);
             if (lag_ >= kWrapSpan) {

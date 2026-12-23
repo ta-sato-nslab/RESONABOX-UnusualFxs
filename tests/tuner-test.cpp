@@ -93,7 +93,8 @@ int main()
     assert(std::abs(int(telemetry[2]) - 210) <= 1);
     assert(telemetry[3] < 16);
     assert(telemetry[4] == 0);
-    assert(telemetry[5] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ kTelemetryCheck));
+    assert(telemetry[5] == 0);
+    assert(telemetry[6] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ telemetry[5] ^ kTelemetryCheck));
     bool on = false, off = false, advanced = false;
     const auto first_step = telemetry[3];
     for (int block = 0; block < 150; ++block) {
@@ -111,7 +112,8 @@ int main()
     for (int block = 0; block < 20; ++block) module->process(state.data(), inputs, outputs, 64);
     module->ui_draw(state.data(), &telemetry_ui);
     assert(telemetry[4] >= 990);
-    assert(telemetry[5] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ kTelemetryCheck));
+    assert(telemetry[5] == 0);
+    assert(telemetry[6] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ telemetry[5] ^ kTelemetryCheck));
     module->set_param(state.data(), kWirePerformance, 0);
     for (int block = 0; block < 75; ++block) module->process(state.data(), inputs, outputs, 64); // ~100 ms -> ~500
     module->ui_draw(state.data(), &telemetry_ui);
@@ -130,7 +132,7 @@ int main()
     module->process(state.data(), inputs, outputs, 64);
     module->ui_draw(state.data(), &telemetry_ui);
     assert((telemetry[4] & kTelemetryFlagInputPeak) != 0);
-    assert(telemetry[5] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ kTelemetryCheck));
+    assert(telemetry[6] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ telemetry[5] ^ kTelemetryCheck));
     // Stays held during 0.6s hold window on quiet input, then clears.
     for (auto &sample : input) sample = 0.25f;
     for (int block = 0; block < 200; ++block) module->process(state.data(), inputs, outputs, 64); // ~0.27s
@@ -139,6 +141,26 @@ int main()
     for (int block = 0; block < 300; ++block) module->process(state.data(), inputs, outputs, 64); // +0.40s > 0.6s
     module->ui_draw(state.data(), &telemetry_ui);
     assert((telemetry[4] & kTelemetryFlagInputPeak) == 0);
+
+    // Test Tape Stop telemetry (words[5] = tape_progress 0..1000) in Stop/Start mode (1).
+    send_atomic(kTapeMode, 1);
+    send_atomic(kTapeStopMs, 200);
+    send_atomic(kTapeStartMs, 200);
+    module->set_param(state.data(), kWirePerformance, float(1 << kEffectTapeStop));
+    for (int block = 0; block < 75; ++block) module->process(state.data(), inputs, outputs, 64); // ~100 ms -> ~500
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[5] > 400 && telemetry[5] < 600);
+    assert(telemetry[6] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ telemetry[5] ^ kTelemetryCheck));
+    for (int block = 0; block < 100; ++block) module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[5] == 1000);
+    module->set_param(state.data(), kWirePerformance, 0);
+    for (int block = 0; block < 75; ++block) module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[5] > 400 && telemetry[5] < 600);
+    for (int block = 0; block < 100; ++block) module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert(telemetry[5] == 0);
 
     // Test all 7 effects engaged simultaneously: finite & bounded [-8, 8].
     module->set_param(state.data(), kWirePerformance, float((1 << kEffectCount) - 1));

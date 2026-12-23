@@ -87,6 +87,7 @@ struct State {
     int bend_tenths;
     int slice_step;
     int retro_progress;
+    int tape_progress;
     uint32_t input_peak_until;
     uint32_t peak_poll_at;
     uint32_t enc2_last_ms;
@@ -802,7 +803,7 @@ void format_value(State &s, Parameter id, char *out, unsigned size)
         s.p->format(out, size, "%s", kRetroBandNames[bound(value, 0, 3)]);
         break;
     case kTapeMode:
-        s.p->format(out, size, "%s", kTapeModeNames[bound(value, 0, 2)]);
+        s.p->format(out, size, "%s", kTapeModeNames[bound(value, 0, 3)]);
         break;
     case kGlitchBpm:
     case kSlicerBpm:
@@ -830,18 +831,20 @@ void read_display(State &s, const uint16_t *pixels, uint32_t stride, uint32_t he
     s.bend_tenths = 0;
     s.slice_step = -1;
     s.retro_progress = 0;
+    s.tape_progress = 0;
     if (!pixels || stride < kTelemetryWords || height <= kTelemetryY) return;
     const auto *words = pixels + stride * kTelemetryY;
     if (words[0] != kTelemetryMagic ||
-        words[5] != (words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ kTelemetryCheck) ||
+        words[6] != (words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ words[5] ^ kTelemetryCheck) ||
         words[1] > 1000 || words[2] > 480 ||
-        (words[3] > 15 && words[3] != kTelemetryStepOff)) return;
+        (words[3] > 15 && words[3] != kTelemetryStepOff) || words[5] > 1000) return;
     const uint16_t retro = words[4] & 0x03ffu;
     if (retro > 1000) return;
     s.bend_progress = words[1];
     s.bend_tenths = int(words[2]) - 240;
     s.slice_step = words[3] == kTelemetryStepOff ? -1 : int(words[3]);
     s.retro_progress = retro;
+    s.tape_progress = words[5];
     if (words[4] & kTelemetryFlagInputPeak) {
         s.input_peak_until = s.now_ms + 900u;
         if (!s.input_peak_until) s.input_peak_until = 1u;
@@ -870,12 +873,14 @@ void frame(void *memory, uint32_t elapsed_ms)
     if (s.input_peak_shown && !peak_active(s)) s.dirty = true;
     const bool pitch_anim = s.active[kEffectPitch] || s.bend_progress > 0;
     const bool retro_anim = s.active[kEffectRetrorizer] || s.retro_progress > 0;
+    const bool tape_anim = s.active[kEffectTapeStop] || s.tape_progress > 0;
     const bool animate = s.ready && (
         (s.page == Page::Effect &&
          ((s.mode == kEffectPitch && pitch_anim) ||
           (s.mode == kEffectRetrorizer && retro_anim) ||
+          (s.mode == kEffectTapeStop && tape_anim) ||
           (s.mode == kEffectSlicer && s.active[kEffectSlicer]))) ||
-        (s.page == Page::Chain && (pitch_anim || retro_anim)));
+        (s.page == Page::Chain && (pitch_anim || retro_anim || tape_anim)));
     if (!s.p->screen_begin || !s.p->screen_present) return;
     const bool poll_only = !s.dirty && !tuning && !animate;
     if (poll_only) {
@@ -921,6 +926,7 @@ void frame(void *memory, uint32_t elapsed_ms)
     if (s.page == Page::Effect || s.page == Page::Chain) {
         v.bend_progress = s.bend_progress;
         v.retro_progress = s.retro_progress;
+        v.tape_progress = s.tape_progress;
     }
     if (s.page == Page::Effect) {
         const int magnitude = s.bend_tenths < 0 ? -s.bend_tenths : s.bend_tenths;

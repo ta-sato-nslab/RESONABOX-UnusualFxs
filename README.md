@@ -154,13 +154,13 @@ Band-limited radio/phone voice, asymmetric saturation, bit/sample-rate crush, op
 | Level | -24 – +12 dB | 0 dB |
 
 ### 7. Tape Stop
-Turntable/tape deceleration with Stop, Bounce, and Half-Speed modes plus configurable spin-up time.
+Turntable/tape deceleration with **Stop** (instant recovery), **Stop/Start** (spin-up recovery on OFF at any timing), **Bounce**, and **Half-Speed** modes, with real-time purple fill animation.
 
 | Parameter | Range | Default |
 |---|---|---|
-| Mode | Stop / Bounce / Half | Stop |
+| Mode | Stop / Stop/Start / Bounce / Half | Stop |
 | Stop Time | 50 – 2,000 ms | 450 ms |
-| Start Time | 0 – 2,000 ms (0 = instant) | 200 ms |
+| Start Time | 0 – 2,000 ms (0 = instant / Stop Time fallback in Stop/Start) | 200 ms |
 | Curve | -100 – +100 % | 0 % |
 | Mix | 0 – 100 % | 100 % |
 | Level | -24 – +12 dB | 0 dB |

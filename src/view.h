@@ -27,6 +27,7 @@ struct View {
     const char *message;
     int bend_progress;
     int retro_progress;
+    int tape_progress;
     const char *bend_value;
     int slice_pattern;
     int slice_step;
@@ -190,10 +191,11 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
         const int id = (kEffectCount - 1) - col;
         const int cx = kColX0 + col * kColStep;
         const uint16_t col_accent = rgb565(kEffects[id].color);
-        const bool is_fill_col = (id == kEffectPitch || id == kEffectRetrorizer);
+        const bool is_fill_col = (id == kEffectPitch || id == kEffectRetrorizer || id == kEffectTapeStop);
         const bool is_on = (v.active_mask & (1u << id)) != 0;
         const bool is_sel = (id == v.mode);
-        const int raw_prog = id == kEffectPitch ? v.bend_progress : v.retro_progress;
+        const int raw_prog = id == kEffectPitch ? v.bend_progress :
+                             id == kEffectRetrorizer ? v.retro_progress : v.tape_progress;
         const int progress = raw_prog < 0 ? 0 : raw_prog > 1000 ? 1000 : raw_prog;
         const int fill_h = is_fill_col ? (progress * kColH / 1000) : 0;
         const int fill_y = kColY + kColH - fill_h;
@@ -274,9 +276,11 @@ inline void draw_view(resona_ui *u, const View &v) {
     const bool effect = v.page == Page::Effect;
     const bool lit = effect && v.active;
     const bool pitch = effect && v.mode == kEffectPitch;
-    const bool fill_screen = effect && (v.mode == kEffectPitch || v.mode == kEffectRetrorizer);
+    const bool fill_screen = effect && (v.mode == kEffectPitch || v.mode == kEffectRetrorizer ||
+                                        v.mode == kEffectTapeStop);
     const bool slicer = effect && v.mode == kEffectSlicer;
-    const int raw_prog = pitch ? v.bend_progress : v.retro_progress;
+    const int raw_prog = pitch ? v.bend_progress :
+                         v.mode == kEffectRetrorizer ? v.retro_progress : v.tape_progress;
     const int progress = raw_prog < 0 ? 0 : raw_prog > 1000 ? 1000 : raw_prog;
     const int fill = progress * 320 / 1000;
     const uint16_t bg = lit ? accent : dark;

@@ -381,9 +381,13 @@ void process(void *memory, const float *const *inputs, float *const *outputs, ui
     float rp = s.retrorizer.progress();
     if (rp < 0.0f) rp = 0.0f;
     if (rp > 1.0f) rp = 1.0f;
-    const uint32_t retro_word = unsigned(rp * 1000.0f + 0.5f)
-        | (s.input_peak_hold > 0u ? uint32_t(kTelemetryFlagInputPeak) : 0u);
-    __atomic_store_n(&s.retro_telemetry, retro_word, __ATOMIC_RELAXED);
+    float tp = s.tape_stop.progress();
+    if (tp < 0.0f) tp = 0.0f;
+    if (tp > 1.0f) tp = 1.0f;
+    const uint32_t retro_tape_word = unsigned(rp * 1000.0f + 0.5f)
+        | (s.input_peak_hold > 0u ? uint32_t(kTelemetryFlagInputPeak) : 0u)
+        | (unsigned(tp * 1000.0f + 0.5f) << 16);
+    __atomic_store_n(&s.retro_telemetry, retro_tape_word, __ATOMIC_RELAXED);
 }
 
 void draw(void *memory, const resona_ui *ui) {
@@ -399,7 +403,10 @@ void draw(void *memory, const resona_ui *ui) {
             : uint16_t((state >> 19) & 31u);
         const uint32_t retro_raw = __atomic_load_n(&s.retro_telemetry, __ATOMIC_RELAXED);
         const uint16_t retro_word = uint16_t((retro_raw & 1023u) | (retro_raw & kTelemetryFlagInputPeak));
-        const uint16_t words[kTelemetryWords - 1] = {kTelemetryMagic, progress, shift, step, retro_word};
+        const uint16_t tape_word = uint16_t((retro_raw >> 16) & 1023u);
+        const uint16_t words[kTelemetryWords - 1] = {
+            kTelemetryMagic, progress, shift, step, retro_word, tape_word
+        };
         uint16_t check = kTelemetryCheck;
         for (unsigned i = 0; i < kTelemetryWords - 1; ++i) {
             ui->rect(ui->ctx, i, kTelemetryY, 1, 1, words[i]);

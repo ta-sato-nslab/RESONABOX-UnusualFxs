@@ -205,7 +205,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Level",     -24,    12,    0, "dB"},
 
     // Tape Stop
-    {"Mode",        0,     2,    0, ""},
+    {"Mode",        0,     3,    0, ""},
     {"Stop Time",  50,  2000,  450, "ms"},
     {"Start Time",  0,  2000,  200, "ms"},
     {"Curve",    -100,   100,    0, "%"},
@@ -258,6 +258,6 @@ constexpr const char *kPatternNames[] = {
     "1/32", "1/16", "1/8", "Syncopation", "Gallop", "Break"
 };
 constexpr const char *kRetroBandNames[] = {"Wide", "Radio", "Phone", "Lo-Fi"};
-constexpr const char *kTapeModeNames[] = {"Stop", "Bounce", "Half"};
+constexpr const char *kTapeModeNames[] = {"Stop", "Stop/Start", "Bounce", "Half"};
 
 } // namespace momentary_fx
