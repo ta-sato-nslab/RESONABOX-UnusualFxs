@@ -126,6 +126,9 @@ void fill(void *, int32_t x, int32_t y, int32_t width, int32_t height, uint16_t 
 char header_text[64]{};
 char title_text[64]{};
 char last_row_text[64]{};
+uint16_t last_row_color{};
+uint16_t last_locked_color{};
+bool saw_locked_badge{};
 unsigned char storage[4096]{};
 uint32_t stored_bytes{}, store_writes{};
 
@@ -143,13 +146,20 @@ int write_store(uint32_t offset, const void *src, uint32_t size)
     ++store_writes;
     return RESONA_OK;
 }
-void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t, const char *value)
+void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const char *value)
 {
     if (std::strcmp(value, "NOW -6.0 st") == 0) shows_bend = true;
     if (x == 8 && y == 7 && std::strcmp(value, "CHAIN") == 0) shows_chain = true;
+    if (std::strcmp(value, "LOCKED") == 0) {
+        saw_locked_badge = true;
+        last_locked_color = color;
+    }
     if (x == 8 && y == 9) std::snprintf(title_text, sizeof(title_text), "%s", value);
     if (x == 234 && y == 13) std::snprintf(header_text, sizeof(header_text), "%s", value);
-    if (x == 17) std::snprintf(last_row_text, sizeof(last_row_text), "%s", value);
+    if (x == 17) {
+        std::snprintf(last_row_text, sizeof(last_row_text), "%s", value);
+        last_row_color = color;
+    }
 }
 resona_ui *screen(uint16_t **pixels, uint32_t *stride)
 {
@@ -335,6 +345,23 @@ void test_v1_migration_and_tuner(const resona_app *app, void *state, resona_plat
     cc(app, state, 24, 127);
     assert(logical_values[kSlicerBpm] == 300);
 
+    // Key-lock dims normal parameter text while keeping the LOCKED badge crisp.
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    const uint16_t unlocked_row_color = last_row_color;
+    assert(unlocked_row_color == RESONA_RGB(244, 246, 240));
+    saw_locked_badge = false;
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_LONG); // Lock ON
+    app->frame(state, 16);
+    assert(saw_locked_badge && last_locked_color == RESONA_RGB(16, 22, 30));
+    assert(display[12 * 320 + 203] == RESONA_RGB(244, 246, 240)); // Bright white LOCKED pill
+    assert(last_row_color != unlocked_row_color);
+    assert(((last_row_color >> 11) & 0x1F) < ((unlocked_row_color >> 11) & 0x1F));
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_LONG); // Lock OFF
+    app->frame(state, 16);
+    assert(last_row_color == unlocked_row_color);
+
     platform->app_store_read = nullptr;
     platform->app_store_write = nullptr;
 }
@@ -479,6 +506,23 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     app->frame(state, 1);
     app->frame(state, 1);
     assert(!shows_chain);
+
+    // Key-lock dims normal parameter text while keeping the LOCKED badge crisp.
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    const uint16_t unlocked_row_color = last_row_color;
+    assert(unlocked_row_color == RESONA_RGB(244, 246, 240));
+    saw_locked_badge = false;
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_LONG); // Lock ON
+    app->frame(state, 16);
+    assert(saw_locked_badge && last_locked_color == RESONA_RGB(16, 22, 30));
+    assert(display[12 * 320 + 203] == RESONA_RGB(244, 246, 240)); // Bright white LOCKED pill
+    assert(last_row_color != unlocked_row_color);
+    assert(((last_row_color >> 11) & 0x1F) < ((unlocked_row_color >> 11) & 0x1F));
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_LONG); // Lock OFF
+    app->frame(state, 16);
+    assert(last_row_color == unlocked_row_color);
 
     platform->app_store_read = nullptr;
     platform->app_store_write = nullptr;

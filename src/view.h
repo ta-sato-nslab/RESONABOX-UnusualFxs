@@ -47,6 +47,15 @@ inline void view_rect(const resona_ui *u, int x, int y, int w, int h, uint16_t c
     u->rect(u->ctx, x, y, w, h, c);
 }
 
+// Blend fg toward bg in RGB565 (fg_pct in 0..100). Used to dim UI tones while key-locked.
+inline uint16_t blend_rgb565(uint16_t fg, uint16_t bg, int fg_pct) {
+    const int bg_pct = 100 - fg_pct;
+    const int r = (((fg >> 11) & 0x1F) * fg_pct + ((bg >> 11) & 0x1F) * bg_pct + 50) / 100;
+    const int g = (((fg >> 5)  & 0x3F) * fg_pct + ((bg >> 5)  & 0x3F) * bg_pct + 50) / 100;
+    const int b = (( fg        & 0x1F) * fg_pct + ( bg        & 0x1F) * bg_pct + 50) / 100;
+    return static_cast<uint16_t>((r << 11) | (g << 5) | b);
+}
+
 // The Box font advances six pixels per character at scale one.
 inline void view_text(const resona_ui *u, int x, int y, int scale, uint16_t c,
                       const char *s, int max_chars) {
@@ -56,6 +65,11 @@ inline void view_text(const resona_ui *u, int x, int y, int scale, uint16_t c,
     while (n < max_chars && n < 63 && s[n]) { buf[n] = s[n]; ++n; }
     buf[n] = 0;
     u->text(u->ctx, x, y, scale, c, buf);
+}
+
+inline void draw_locked_badge(const resona_ui *u, int x, int y, uint16_t dark, uint16_t white) {
+    view_rect(u, x - 3, y - 2, 42, 11, white);
+    view_text(u, x, y, 1, dark, "LOCKED", 6);
 }
 
 inline void view_upper(const char *src, char *dst, int cap) {
@@ -136,17 +150,21 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
     const uint16_t white = RESONA_RGB(244, 246, 240);
     const uint16_t muted = RESONA_RGB(151, 166, 177);
     const uint16_t accent = effect_accent(v.mode);
+    const uint16_t hdr_white = v.locked ? blend_rgb565(white, dark, 45) : white;
+    const uint16_t hdr_muted = v.locked ? blend_rgb565(muted, dark, 45) : muted;
+    const uint16_t hdr_accent = v.locked ? blend_rgb565(accent, dark, 45) : accent;
+    const uint16_t frame_c = v.locked ? blend_rgb565(white, dark, 45) : white;
 
     view_rect(u, 0, 0, 320, 172, dark);
-    view_rect(u, 0, 0, 320, 3, accent);
-    view_text(u, 8, 7, 1, white, "CHAIN", 5);
-    view_text(u, 46, 7, 1, muted, "OUT <- IN", 9);
-    if (v.locked) view_text(u, 114, 7, 1, white, "LOCKED", 6);
+    view_rect(u, 0, 0, 320, 3, hdr_accent);
+    view_text(u, 8, 7, 1, hdr_white, "CHAIN", 5);
+    view_text(u, 46, 7, 1, hdr_muted, "OUT <- IN", 9);
+    if (v.locked) draw_locked_badge(u, 114, 7, dark, white);
     if (!v.ready) {
-        view_text(u, 290, 7, 1, muted, "DSP", 3);
+        view_text(u, 290, 7, 1, hdr_muted, "DSP", 3);
     } else if (upper_name && upper_name[0]) {
         const int x = 312 - resona_ui_text_width(1, upper_name);
-        view_text(u, x, 7, 1, accent, upper_name, 16);
+        view_text(u, x, 7, 1, hdr_accent, upper_name, 16);
     }
 
     // 7 vertical columns in pedalboard right-to-left order:
@@ -171,14 +189,14 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
         if (is_pitch) {
             view_rect(u, cx, kColY, kColW, kColH, slot_bg);
             view_rect(u, cx, kColY, kColW, 5, col_accent);
-            view_rect(u, cx, kColY + kColH - 2, kColW, 2, muted);
+            view_rect(u, cx, kColY + kColH - 2, kColW, 2, hdr_muted);
             if (fill_h > 0) view_rect(u, cx, fill_y, kColW, fill_h, col_accent);
         } else if (is_on) {
             view_rect(u, cx, kColY, kColW, kColH, col_accent);
         } else {
             view_rect(u, cx, kColY, kColW, kColH, slot_bg);
             view_rect(u, cx, kColY, kColW, 5, col_accent);
-            view_rect(u, cx, kColY + kColH - 2, kColW, 2, muted);
+            view_rect(u, cx, kColY + kColH - 2, kColW, 2, hdr_muted);
         }
 
         // Render effect label vertically, one bold scale-2 glyph per row.
@@ -189,6 +207,8 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
         const int total_h = len * kCharStep - 1;
         const int start_y = kColY + 6 + (112 - total_h) / 2;
         const int text_x = cx + (kColW - 12) / 2;
+        const uint16_t on_fg = v.locked ? blend_rgb565(dark, col_accent, 45) : dark;
+        const uint16_t off_fg = v.locked ? blend_rgb565(white, slot_bg, 45) : white;
         for (int i = 0; i < len; ++i) {
             const int char_y = start_y + i * kCharStep;
             char ch[2] = {label[i], 0};
@@ -198,24 +218,24 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
                 if (crosses) {
                     view_rect(u, text_x, char_y, 12, 16, in_fill ? col_accent : slot_bg);
                 }
-                view_text(u, text_x, char_y, 2, in_fill ? dark : white, ch, 1);
+                view_text(u, text_x, char_y, 2, in_fill ? on_fg : off_fg, ch, 1);
             } else {
-                view_text(u, text_x, char_y, 2, is_on ? dark : white, ch, 1);
+                view_text(u, text_x, char_y, 2, is_on ? on_fg : off_fg, ch, 1);
             }
         }
 
         if (is_sel) {
-            view_rect(u, cx, kColY, kColW, 2, white);
-            view_rect(u, cx, kColY + kColH - 2, kColW, 2, white);
-            view_rect(u, cx, kColY, 2, kColH, white);
-            view_rect(u, cx + kColW - 2, kColY, 2, kColH, white);
-            view_rect(u, cx + 10, kColY + kColH + 2, kColW - 20, 2, white);
+            view_rect(u, cx, kColY, kColW, 2, frame_c);
+            view_rect(u, cx, kColY + kColH - 2, kColW, 2, frame_c);
+            view_rect(u, cx, kColY, 2, kColH, frame_c);
+            view_rect(u, cx + kColW - 2, kColY, 2, kColH, frame_c);
+            view_rect(u, cx + 10, kColY + kColH + 2, kColW - 20, 2, frame_c);
         }
     }
 
-    view_rect(u, 0, 148, 320, 1, muted);
+    view_rect(u, 0, 148, 320, 1, hdr_muted);
     const char *footer = v.message ? v.message : "E1 SEL/CLK EDIT/2X MENU  E2 ON/OFF";
-    view_text(u, 8, 156, 1, white, footer, 51);
+    view_text(u, 8, 156, 1, hdr_white, footer, 51);
 }
 
 inline void draw_view(resona_ui *u, const View &v) {
@@ -259,31 +279,41 @@ inline void draw_view(resona_ui *u, const View &v) {
 
     if (effect) {
         if (pitch) {
-            view_rect(u, 0, 0, 320, 3, muted);
+            const uint16_t p_on = v.locked ? blend_rgb565(dark, accent, 45) : dark;
+            const uint16_t p_off = v.locked ? blend_rgb565(white, dark, 45) : white;
+            const uint16_t p_bar = v.locked ? blend_rgb565(white, dark, 45) : white;
+            const uint16_t p_div = v.locked ? blend_rgb565(muted, dark, 45) : muted;
+
+            view_rect(u, 0, 0, 320, 3, p_div);
             pitch_text(u, fill, 12, 9, 3, dark, accent, accent, dark, upper_name, 12);
             view_rect(u, 254, 7, 56, 24, dark);
             view_text(u, 264, 11, 2, white, v.ready ? (v.active ? "ON" : "OFF") : "DSP", 3);
             if (v.locked) {
                 const int lock_y = v.other_active_mask ? 9 : 14;
-                pitch_text(u, fill, 206, lock_y, 1, dark, white, accent, dark, "LOCKED", 6);
+                draw_locked_badge(u, 205, lock_y, dark, white);
             }
             draw_other_active_bars(u, v.other_active_mask, v.locked, fill > 210, dark);
             for (int i = 0; i < v.count && i < 6; ++i) {
                 const int y = 37 + i * 16;
-                if (v.first + i == v.selected) view_rect(u, 8, y - 2, 3, 14, white);
-                pitch_text(u, fill, 17, y, 2, dark, white, accent, dark, v.rows[i].label, 15);
+                if (v.first + i == v.selected) view_rect(u, 8, y - 2, 3, 14, p_bar);
+                pitch_text(u, fill, 17, y, 2, p_on, p_off, accent, dark, v.rows[i].label, 15);
                 const int x = 306 - resona_ui_text_width(2, v.rows[i].value);
-                pitch_text(u, fill, x, y, 2, dark, white, accent, dark, v.rows[i].value, 12);
+                pitch_text(u, fill, x, y, 2, p_on, p_off, accent, dark, v.rows[i].value, 12);
             }
-            pitch_text(u, fill, 12, 135, 1, dark, white, accent, dark, v.message, 35);
+            pitch_text(u, fill, 12, 135, 1, p_on, p_off, accent, dark, v.message, 35);
             if (v.bend_value) {
                 const int x = 306 - resona_ui_text_width(1, v.bend_value);
-                pitch_text(u, fill, x, 135, 1, dark, white, accent, dark, v.bend_value, 16);
+                pitch_text(u, fill, x, 135, 1, p_on, p_off, accent, dark, v.bend_value, 16);
             }
-            view_rect(u, 8, 147, 304, 1, muted);
-            pitch_text(u, fill, 8, 156, 1, dark, white, accent, dark, effect_hint, 51);
+            view_rect(u, 8, 147, 304, 1, p_div);
+            pitch_text(u, fill, 8, 156, 1, p_on, p_off, accent, dark, effect_hint, 51);
             return;
         }
+
+        const uint16_t row_fg = v.locked ? blend_rgb565(fg, bg, 45) : fg;
+        const uint16_t row_sel_fg = v.locked ? blend_rgb565(accent, dark, 45) : accent;
+        const uint16_t row_bar = v.locked ? blend_rgb565(lit ? dark : accent, bg, 45) : (lit ? dark : accent);
+        const uint16_t row_sub = v.locked ? blend_rgb565(sub, bg, 45) : sub;
 
         view_rect(u, 0, 0, 320, 3, lit ? dark : accent);
         const int title_scale = name_len <= 10 ? 3 : 2;
@@ -293,7 +323,7 @@ inline void draw_view(resona_ui *u, const View &v) {
         view_text(u, 264, 11, 2, lit ? white : dark, lit ? "ON" : (v.ready ? "OFF" : "DSP"), 3);
         if (v.locked) {
             const int lock_y = v.other_active_mask ? 9 : 14;
-            view_text(u, 206, lock_y, 1, fg, "LOCKED", 6);
+            draw_locked_badge(u, 205, lock_y, dark, white);
         }
         draw_other_active_bars(u, v.other_active_mask, v.locked, lit, dark);
 
@@ -303,14 +333,14 @@ inline void draw_view(resona_ui *u, const View &v) {
         for (int i = 0; i < v.count && i < max_rows; ++i) {
             const int y = 37 + i * 16;
             const bool selected = v.first + i == v.selected;
-            if (selected) view_rect(u, 8, y - 2, 3, 14, lit ? dark : accent);
-            view_text(u, 17, y, 2, selected && !lit ? accent : fg, v.rows[i].label, 15);
+            if (selected) view_rect(u, 8, y - 2, 3, 14, row_bar);
+            view_text(u, 17, y, 2, selected && !lit ? row_sel_fg : row_fg, v.rows[i].label, 15);
             const int x = value_right - resona_ui_text_width(2, v.rows[i].value);
-            view_text(u, x, y, 2, fg, v.rows[i].value, 12);
+            view_text(u, x, y, 2, row_fg, v.rows[i].value, 12);
         }
         if (scrollable) {
-            if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, lit ? dark : accent);
-            if (v.first + v.count < v.total) draw_scroll_arrow(u, 310, 124, false, lit ? dark : accent);
+            if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, row_bar);
+            if (v.first + v.count < v.total) draw_scroll_arrow(u, 310, 124, false, row_bar);
         }
         if (slicer) {
             for (unsigned step = 0; step < 16; ++step) {
@@ -321,41 +351,49 @@ inline void draw_view(resona_ui *u, const View &v) {
                 view_rect(u, x + 9, 124, 8, 8, lit ? dark : muted);
                 if (int(step) == v.slice_step) view_rect(u, x, 135, 17, 3, white);
             }
-            if (v.message) view_text(u, 12, 139, 1, sub, v.message, 48);
+            if (v.message) view_text(u, 12, 139, 1, row_sub, v.message, 48);
         } else {
-            if (v.message) view_text(u, 12, 135, 1, sub, v.message, 48);
+            if (v.message) view_text(u, 12, 135, 1, row_sub, v.message, 48);
         }
-        view_rect(u, 8, 147, 304, 1, sub);
-        view_text(u, 8, 156, 1, fg, effect_hint, 51);
+        view_rect(u, 8, 147, 304, 1, row_sub);
+        view_text(u, 8, 156, 1, row_fg, effect_hint, 51);
         return;
     }
 
     const char *title = v.page == Page::Midi ? "MIDI" :
                         v.page == Page::MidiMenu ? "MIDI SETTINGS" :
                         v.page == Page::Tuner ? "CHROMATIC TUNER" : "GLOBAL MENU";
-    view_rect(u, 0, 0, 320, 3, accent);
-    view_text(u, 8, 9, 2, white, title, 20);
-    view_text(u, 234, 13, 1, accent, v.page == Page::Tuner ? v.tuner_reference : upper_name, 14);
-    view_rect(u, 8, 31, 304, 1, muted);
+    const uint16_t hdr_title = v.locked ? blend_rgb565(white, dark, 45) : white;
+    const uint16_t hdr_right = v.locked ? blend_rgb565(accent, dark, 45) : accent;
+    const uint16_t row_sel_bg = v.locked ? blend_rgb565(accent, dark, 45) : accent;
+    const uint16_t row_sel_fg = v.locked ? blend_rgb565(dark, row_sel_bg, 50) : dark;
+    const uint16_t row_fg = v.locked ? blend_rgb565(white, dark, 45) : white;
+    const uint16_t row_muted = v.locked ? blend_rgb565(muted, dark, 45) : muted;
+
+    view_rect(u, 0, 0, 320, 3, hdr_right);
+    view_text(u, 8, 9, 2, hdr_title, title, 20);
+    if (v.locked) draw_locked_badge(u, 192, 13, dark, white);
+    view_text(u, 234, 13, 1, hdr_right, v.page == Page::Tuner ? v.tuner_reference : upper_name, 14);
+    view_rect(u, 8, 31, 304, 1, row_muted);
     if (v.page != Page::Tuner) {
         const int count = v.count;
         for (int i = 0; i < count; ++i) {
             const int y = 37 + i * 16;
             const bool selected = v.first + i == v.selected;
-            if (selected) view_rect(u, 8, y - 2, 300, 15, accent);
-            const uint16_t color = selected ? dark : white;
+            if (selected) view_rect(u, 8, y - 2, 300, 15, row_sel_bg);
+            const uint16_t color = selected ? row_sel_fg : row_fg;
             view_text(u, 14, y, 2, color, v.rows[i].label, 15);
             if (v.rows[i].value) view_text(u, 200, y, 2, color, v.rows[i].value, 9);
         }
-        if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, accent);
-        if (v.first + count < v.total) draw_scroll_arrow(u, 310, 124, false, accent);
-        if (v.message) view_text(u, 8, 136, 1, muted, v.message, 50);
+        if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, hdr_right);
+        if (v.first + count < v.total) draw_scroll_arrow(u, 310, 124, false, hdr_right);
+        if (v.message) view_text(u, 8, 136, 1, row_muted, v.message, 50);
     }
-    view_rect(u, 0, 148, 320, 1, muted);
+    view_rect(u, 0, 148, 320, 1, row_muted);
     const char *hint = v.page == Page::Tuner ? "MUTED   E2 TURN A4 / PRESS EXIT" :
                        v.page == Page::Midi ? "E1 SELECT   E2 EDIT / PRESS BACK" :
                                              "E1 SELECT / PRESS OPEN   E2 PRESS BACK";
-    view_text(u, 8, 156, 1, white, hint, 51);
+    view_text(u, 8, 156, 1, row_fg, hint, 51);
 }
 
 } // namespace momentary_fx
