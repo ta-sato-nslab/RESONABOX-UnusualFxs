@@ -33,14 +33,14 @@ int main() {
         assert(max_abs < 1e-4f);
     }
 
-    // 3. Real-world guitar scenario with defaults (Feedback=60%, Rise=3.0s, Mix=75%):
+    // 3. Real-world guitar scenario with defaults (Feedback=75%, Drive=50%, Rise=3.0s, Return=50ms, Mix=100%):
     //    0.35s guitar-like tone burst (amp 0.25), then 3.5s silence while active=true.
     //    Output at t = 3.0..3.5s must be strongly sustained (no fading out / 尻つぼみ),
-    //    and releasing (active=false) decays cleanly over Return (350 ms).
+    //    and releasing (active=false) decays cleanly over Return (50 ms).
     {
         Feedbacker fb;
         fb.reset(kSr);
-        fb.configure(60.0f, 55.0f, 160.0f, 45.0f, 3000.0f, 350.0f, 75.0f);
+        fb.configure(75.0f, 55.0f, 160.0f, 50.0f, 3000.0f, 50.0f, 100.0f);
         const int burst_samples = int(0.35f * kSr);
         const int total_on = int(3.85f * kSr); // 0.35s burst + 3.5s silence
         const int measure_start = int(3.35f * kSr); // t = 3.0..3.5s into silence
@@ -61,12 +61,12 @@ int main() {
         assert(rms > 0.20 && rms < 0.95);
         assert(fb.envelope() == 1.0f);
 
-        // Release returns smoothly to 0 over Return (350 ms = 16800 samples).
+        // Release returns smoothly to 0 over Return (50 ms = 2400 samples).
         float end_max = 0.0f;
-        for (int i = 0; i < 24000; ++i) {
+        for (int i = 0; i < 6000; ++i) {
             const float y = fb.process(0.0f, false);
             assert(std::isfinite(y) && y >= -8.0f && y <= 8.0f);
-            if (i >= 20000 && std::fabs(y) > end_max) end_max = std::fabs(y);
+            if (i >= 4000 && std::fabs(y) > end_max) end_max = std::fabs(y);
         }
         assert(fb.envelope() == 0.0f);
         assert(end_max < 1e-4f);

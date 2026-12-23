@@ -39,7 +39,7 @@ public:
         loop_atk_ = 1.0f - resona_expf(-1.0f / (rate_ * 0.005f));
         loop_rel_ = 1.0f - resona_expf(-1.0f / (rate_ * 0.120f));
 
-        configure(60.0f, 55.0f, 160.0f, 45.0f, 3000.0f, 350.0f, 75.0f);
+        configure(75.0f, 55.0f, 160.0f, 50.0f, 3000.0f, 50.0f, 100.0f);
     }
 
     void configure(float feedback_percent, float tone_percent, float low_cut_hz,

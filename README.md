@@ -76,13 +76,13 @@ Amp-like sympathetic feedback model with 3 prime delay lines, in-loop tone shapi
 
 | Parameter | Range | Default |
 |---|---|---|
-| Feedback | 0 – 100 % | 60 % |
+| Feedback | 0 – 100 % | 75 % |
 | Tone | 0 – 100 % | 55 % |
 | Low Cut | 80 – 600 Hz | 160 Hz |
-| Drive | 0 – 100 % | 45 % |
+| Drive | 0 – 100 % | 50 % |
 | Rise | 0.1 – 10.0 s | 3.0 s |
-| Return | 50 – 2,000 ms | 350 ms |
-| Mix | 0 – 100 % | 75 % |
+| Return | 50 – 2,000 ms | 50 ms |
+| Mix | 0 – 100 % | 100 % |
 | Level | -24 – +12 dB | 0 dB |
 
 ### 2. Pitch Bend
