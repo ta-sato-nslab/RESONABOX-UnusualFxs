@@ -87,6 +87,8 @@ struct State {
     int bend_tenths;
     int slice_step;
     int retro_progress;
+    uint32_t input_peak_until;
+    uint32_t peak_poll_at;
     uint32_t enc2_last_ms;
     int enc2_target = -1;
     int enc2_direction;
@@ -99,6 +101,7 @@ struct State {
     bool foot_down;
     bool dirty;
     bool save_pending;
+    bool input_peak_shown;
 };
 
 int bound(int value, int low, int high)
@@ -832,11 +835,22 @@ void read_display(State &s, const uint16_t *pixels, uint32_t stride, uint32_t he
     if (words[0] != kTelemetryMagic ||
         words[5] != (words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ kTelemetryCheck) ||
         words[1] > 1000 || words[2] > 480 ||
-        (words[3] > 15 && words[3] != kTelemetryStepOff) || words[4] > 1000) return;
+        (words[3] > 15 && words[3] != kTelemetryStepOff)) return;
+    const uint16_t retro = words[4] & 0x03ffu;
+    if (retro > 1000) return;
     s.bend_progress = words[1];
     s.bend_tenths = int(words[2]) - 240;
     s.slice_step = words[3] == kTelemetryStepOff ? -1 : int(words[3]);
-    s.retro_progress = words[4];
+    s.retro_progress = retro;
+    if (words[4] & kTelemetryFlagInputPeak) {
+        s.input_peak_until = s.now_ms + 900u;
+        if (!s.input_peak_until) s.input_peak_until = 1u;
+    }
+}
+
+bool peak_active(const State &s)
+{
+    return s.input_peak_until != 0 && int32_t(s.input_peak_until - s.now_ms) > 0;
 }
 
 void frame(void *memory, uint32_t elapsed_ms)
@@ -853,6 +867,7 @@ void frame(void *memory, uint32_t elapsed_ms)
         }
     }
     const bool tuning = s.page == Page::Tuner;
+    if (s.input_peak_shown && !peak_active(s)) s.dirty = true;
     const bool pitch_anim = s.active[kEffectPitch] || s.bend_progress > 0;
     const bool retro_anim = s.active[kEffectRetrorizer] || s.retro_progress > 0;
     const bool animate = s.ready && (
@@ -861,18 +876,26 @@ void frame(void *memory, uint32_t elapsed_ms)
           (s.mode == kEffectRetrorizer && retro_anim) ||
           (s.mode == kEffectSlicer && s.active[kEffectSlicer]))) ||
         (s.page == Page::Chain && (pitch_anim || retro_anim)));
-    if ((!s.dirty && !tuning && !animate) || !s.p->screen_begin || !s.p->screen_present) return;
-    const bool telemetry = s.ready && (
-        (s.page == Page::Effect &&
-         (s.mode == kEffectPitch || s.mode == kEffectRetrorizer || s.mode == kEffectSlicer)) ||
-        s.page == Page::Chain) &&
-        s.p->program_effect_screen_draw(0, 1) >= 0;
+    if (!s.p->screen_begin || !s.p->screen_present) return;
+    const bool poll_only = !s.dirty && !tuning && !animate;
+    if (poll_only) {
+        if (!s.ready || int32_t(s.now_ms - s.peak_poll_at) < 0) return;
+    }
+    const bool telemetry = s.ready && !tuning && s.p->program_effect_screen_draw(0, 1) >= 0;
     uint16_t *pixels = nullptr;
     uint32_t stride = 0;
     resona_ui *ui = s.p->screen_begin(&pixels, &stride);
     if (!ui) return;
+    if (telemetry) {
+        s.peak_poll_at = s.now_ms + 50u;
+        read_display(s, pixels, stride, ui->height);
+    } else {
+        read_display(s, nullptr, stride, ui->height);
+    }
+    const bool show_peak = !tuning && peak_active(s);
+    if (poll_only && show_peak == s.input_peak_shown) return;
     s.dirty = false;
-    read_display(s, telemetry ? pixels : nullptr, stride, ui->height);
+    s.input_peak_shown = show_peak;
 
     View v{};
     v.page = s.page;
@@ -884,6 +907,7 @@ void frame(void *memory, uint32_t elapsed_ms)
     v.other_active_mask = static_cast<uint8_t>(v.active_mask & ~(1u << s.mode));
     v.ready = s.ready;
     v.multi_fx_mode = s.settings.multi_fx_mode != 0;
+    v.input_peak = show_peak;
 
     char text[kDisplayRows][24]{};
     char message[42]{};

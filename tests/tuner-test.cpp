@@ -120,6 +120,26 @@ int main()
     module->ui_draw(state.data(), &telemetry_ui);
     assert(telemetry[4] == 0);
 
+    // Test Input Peak Monitor flag in telemetry[4] (kTelemetryFlagInputPeak).
+    module->set_param(state.data(), kWirePerformance, 0);
+    for (auto &sample : input) sample = 0.25f;
+    module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert((telemetry[4] & kTelemetryFlagInputPeak) == 0);
+    input[10] = 0.96f;
+    module->process(state.data(), inputs, outputs, 64);
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert((telemetry[4] & kTelemetryFlagInputPeak) != 0);
+    assert(telemetry[5] == uint16_t(telemetry[0] ^ telemetry[1] ^ telemetry[2] ^ telemetry[3] ^ telemetry[4] ^ kTelemetryCheck));
+    // Stays held during 0.6s hold window on quiet input, then clears.
+    for (auto &sample : input) sample = 0.25f;
+    for (int block = 0; block < 200; ++block) module->process(state.data(), inputs, outputs, 64); // ~0.27s
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert((telemetry[4] & kTelemetryFlagInputPeak) != 0);
+    for (int block = 0; block < 300; ++block) module->process(state.data(), inputs, outputs, 64); // +0.40s > 0.6s
+    module->ui_draw(state.data(), &telemetry_ui);
+    assert((telemetry[4] & kTelemetryFlagInputPeak) == 0);
+
     // Test all 7 effects engaged simultaneously: finite & bounded [-8, 8].
     module->set_param(state.data(), kWirePerformance, float((1 << kEffectCount) - 1));
     for (int block = 0; block < 64; ++block) {

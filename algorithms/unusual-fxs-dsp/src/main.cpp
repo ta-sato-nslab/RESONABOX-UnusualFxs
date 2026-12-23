@@ -81,6 +81,7 @@ struct State {
     uint32_t tuner_mode;
     uint32_t telemetry;
     uint32_t retro_telemetry;
+    uint32_t input_peak_hold;
     bool was_tuning;
 };
 
@@ -164,6 +165,7 @@ void reset(void *memory) {
     s.mute = tuning ? 1.0f : 0.0f;
     s.slicer_blend = (!tuning && (perf & (1 << kEffectSlicer))) ? 1.0f : 0.0f;
     s.was_tuning = false;
+    s.input_peak_hold = 0u;
     __atomic_store_n(&s.tuner_mode, tuning ? 1u : 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&s.telemetry, 16u << 19, __ATOMIC_RELAXED);
     __atomic_store_n(&s.retro_telemetry, 0u, __ATOMIC_RELAXED);
@@ -297,9 +299,11 @@ void process(void *memory, const float *const *inputs, float *const *outputs, ui
 
     const float *input = inputs[0];
     float *output = outputs[0];
+    bool peak_hit = false;
 
     for (uint32_t i = 0; i < frames; ++i) {
         float x = input[i];
+        if (!(x > -0.95f && x < 0.95f)) peak_hit = true;
         if (x != x) x = 0.0f;
         if (x < -8.0f) x = -8.0f;
         if (x > 8.0f) x = 8.0f;
@@ -367,10 +371,19 @@ void process(void *memory, const float *const *inputs, float *const *outputs, ui
     const unsigned shift_code = unsigned(shift * 10.0f + 240.0f + 0.5f);
     const unsigned step = slicer_on ? s.slicer.step() : 16u;
     __atomic_store_n(&s.telemetry, progress | (shift_code << 10) | (step << 19), __ATOMIC_RELAXED);
+    if (peak_hit) {
+        s.input_peak_hold = static_cast<uint32_t>(s.sample_rate * 0.6f);
+    } else if (s.input_peak_hold > frames) {
+        s.input_peak_hold -= frames;
+    } else {
+        s.input_peak_hold = 0u;
+    }
     float rp = s.retrorizer.progress();
     if (rp < 0.0f) rp = 0.0f;
     if (rp > 1.0f) rp = 1.0f;
-    __atomic_store_n(&s.retro_telemetry, unsigned(rp * 1000.0f + 0.5f), __ATOMIC_RELAXED);
+    const uint32_t retro_word = unsigned(rp * 1000.0f + 0.5f)
+        | (s.input_peak_hold > 0u ? uint32_t(kTelemetryFlagInputPeak) : 0u);
+    __atomic_store_n(&s.retro_telemetry, retro_word, __ATOMIC_RELAXED);
 }
 
 void draw(void *memory, const resona_ui *ui) {
@@ -384,8 +397,9 @@ void draw(void *memory, const resona_ui *ui) {
         const uint16_t step = ((state >> 19) & 31u) == 16u
             ? kTelemetryStepOff
             : uint16_t((state >> 19) & 31u);
-        const uint16_t retro_prog = uint16_t(__atomic_load_n(&s.retro_telemetry, __ATOMIC_RELAXED) & 1023u);
-        const uint16_t words[kTelemetryWords - 1] = {kTelemetryMagic, progress, shift, step, retro_prog};
+        const uint32_t retro_raw = __atomic_load_n(&s.retro_telemetry, __ATOMIC_RELAXED);
+        const uint16_t retro_word = uint16_t((retro_raw & 1023u) | (retro_raw & kTelemetryFlagInputPeak));
+        const uint16_t words[kTelemetryWords - 1] = {kTelemetryMagic, progress, shift, step, retro_word};
         uint16_t check = kTelemetryCheck;
         for (unsigned i = 0; i < kTelemetryWords - 1; ++i) {
             ui->rect(ui->ctx, i, kTelemetryY, 1, 1, words[i]);

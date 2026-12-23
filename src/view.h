@@ -18,6 +18,7 @@ struct View {
     bool locked;
     bool ready;
     bool multi_fx_mode;
+    bool input_peak;
     int selected;
     int first;
     int count;
@@ -71,6 +72,15 @@ inline void view_text(const resona_ui *u, int x, int y, int scale, uint16_t c,
 inline void draw_locked_badge(const resona_ui *u, int x, int y, uint16_t dark, uint16_t white) {
     view_rect(u, x - 3, y - 2, 42, 11, white);
     view_text(u, x, y, 1, dark, "LOCKED", 6);
+}
+
+inline void draw_input_peak_footer(const resona_ui *u) {
+    const uint16_t red = RESONA_RGB(220, 48, 48);
+    const uint16_t white = RESONA_RGB(244, 246, 240);
+    const char *msg = "! INPUT PEAK !  LOWER INPUT LEVEL";
+    view_rect(u, 0, 148, 320, 24, red);
+    const int x = (320 - resona_ui_text_width(1, msg)) / 2;
+    view_text(u, x, 156, 1, white, msg, 40);
 }
 
 inline void view_upper(const char *src, char *dst, int cap) {
@@ -235,9 +245,13 @@ inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name)
         }
     }
 
-    view_rect(u, 0, 148, 320, 1, hdr_muted);
-    const char *footer = v.message ? v.message : "E1 SEL/CLK EDIT/2X MENU  E2 ON/OFF";
-    view_text(u, 8, 156, 1, hdr_white, footer, 51);
+    if (v.input_peak) {
+        draw_input_peak_footer(u);
+    } else {
+        view_rect(u, 0, 148, 320, 1, hdr_muted);
+        const char *footer = v.message ? v.message : "E1 SEL/CLK EDIT/2X MENU  E2 ON/OFF";
+        view_text(u, 8, 156, 1, hdr_white, footer, 51);
+    }
 }
 
 inline void draw_view(resona_ui *u, const View &v) {
@@ -316,8 +330,12 @@ inline void draw_view(resona_ui *u, const View &v) {
                 const int x = 306 - resona_ui_text_width(1, v.bend_value);
                 pitch_text(u, fill, x, 135, 1, p_on, p_off, accent, dark, v.bend_value, 16);
             }
-            view_rect(u, 8, 147, 304, 1, p_div);
-            pitch_text(u, fill, 8, 156, 1, p_on, p_off, accent, dark, effect_hint, 51);
+            if (v.input_peak) {
+                draw_input_peak_footer(u);
+            } else {
+                view_rect(u, 8, 147, 304, 1, p_div);
+                pitch_text(u, fill, 8, 156, 1, p_on, p_off, accent, dark, effect_hint, 51);
+            }
             return;
         }
 
@@ -366,8 +384,12 @@ inline void draw_view(resona_ui *u, const View &v) {
         } else {
             if (v.message) view_text(u, 12, 135, 1, row_sub, v.message, 48);
         }
-        view_rect(u, 8, 147, 304, 1, row_sub);
-        view_text(u, 8, 156, 1, row_fg, effect_hint, 51);
+        if (v.input_peak) {
+            draw_input_peak_footer(u);
+        } else {
+            view_rect(u, 8, 147, 304, 1, row_sub);
+            view_text(u, 8, 156, 1, row_fg, effect_hint, 51);
+        }
         return;
     }
 
@@ -400,11 +422,15 @@ inline void draw_view(resona_ui *u, const View &v) {
         if (v.first + count < v.total) draw_scroll_arrow(u, 310, 124, false, hdr_right);
         if (v.message) view_text(u, 8, 136, 1, row_muted, v.message, 50);
     }
-    view_rect(u, 0, 148, 320, 1, row_muted);
-    const char *hint = v.page == Page::Tuner ? "MUTED   E2 TURN A4 / PRESS EXIT" :
-                       v.page == Page::Midi ? "E1 SELECT   E2 EDIT / PRESS BACK" :
-                                             "E1 SELECT / PRESS OPEN   E2 PRESS BACK";
-    view_text(u, 8, 156, 1, row_fg, hint, 51);
+    if (v.input_peak && v.page != Page::Tuner) {
+        draw_input_peak_footer(u);
+    } else {
+        view_rect(u, 0, 148, 320, 1, row_muted);
+        const char *hint = v.page == Page::Tuner ? "MUTED   E2 TURN A4 / PRESS EXIT" :
+                           v.page == Page::Midi ? "E1 SELECT   E2 EDIT / PRESS BACK" :
+                                                 "E1 SELECT / PRESS OPEN   E2 PRESS BACK";
+        view_text(u, 8, 156, 1, row_fg, hint, 51);
+    }
 }
 
 } // namespace momentary_fx

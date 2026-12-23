@@ -20,6 +20,7 @@ resona_rgb_config led{};
 uint32_t enc1_flags{}, enc2_flags{};
 bool loaded{}, submitted{}, fail_set{}, missing{};
 bool meter_fixture{};
+bool input_peak_fixture{};
 uint16_t display[320 * 172]{};
 resona_ui ui{};
 
@@ -92,7 +93,7 @@ int draw_effect(uint32_t, uint32_t)
         words[1] = 500;
         words[2] = 180; // -6.0 semitones
         words[3] = 3;
-        words[4] = 500; // Retrorizer 50% fill
+        words[4] = 500u | (input_peak_fixture ? kTelemetryFlagInputPeak : 0u); // Retrorizer 50% fill + peak flag
         words[5] = words[0] ^ words[1] ^ words[2] ^ words[3] ^ words[4] ^ kTelemetryCheck;
     }
     return RESONA_OK;
@@ -115,6 +116,7 @@ bool shows_chain{};
 bool saw_fb_rise_30s{};
 bool saw_retro_off_off{};
 bool saw_retro_off_ms{};
+bool saw_input_peak_text{};
 bool saw_scroll_up{};
 bool saw_scroll_down{};
 void fill(void *, int32_t x, int32_t y, int32_t width, int32_t height, uint16_t color)
@@ -156,6 +158,7 @@ void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const cha
     if (std::strcmp(value, "3.0 s") == 0) saw_fb_rise_30s = true;
     if (std::strcmp(value, "OFF") == 0 && y >= 37) saw_retro_off_off = true;
     if (std::strcmp(value, "250 ms") == 0 && y >= 37) saw_retro_off_ms = true;
+    if (std::strcmp(value, "! INPUT PEAK !  LOWER INPUT LEVEL") == 0) saw_input_peak_text = true;
     if (x == 8 && y == 7 && std::strcmp(value, "CHAIN") == 0) shows_chain = true;
     if (std::strcmp(value, "LOCKED") == 0) {
         saw_locked_badge = true;
@@ -558,6 +561,19 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_LONG); // Lock OFF
     app->frame(state, 16);
     assert(last_row_color == unlocked_row_color);
+
+    // Input peak warning banner works even when all effects are OFF (bypassed) via periodic poll.
+    saw_input_peak_text = false;
+    input_peak_fixture = true;
+    app->frame(state, 60); // Triggers 50ms poll -> detects peak -> draws red banner
+    assert(saw_input_peak_text);
+    assert(display[156 * 320 + 4] == RESONA_RGB(220, 48, 48));
+    // Once peak clears and 900ms hold expires, normal footer returns.
+    input_peak_fixture = false;
+    saw_input_peak_text = false;
+    app->frame(state, 950);
+    assert(!saw_input_peak_text);
+    assert(display[156 * 320 + 4] == RESONA_RGB(16, 22, 30));
 
     platform->app_store_read = nullptr;
     platform->app_store_write = nullptr;
