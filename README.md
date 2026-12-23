@@ -200,3 +200,17 @@ While UnusualFxs is built around simple single-effect operation, all 7 effects r
 ```
 
 Runs all 11 host unit test suites, `resona-lab check`, DSP `.rpk` build, Box App `.rpk` build, and screen preview generation. To install on RESONA BOX, open `projects/unusual-fxs` in **Resona Lab** and click **Install on Box** (or bundle via `resona-lab app bundle` for Creator Lab Community upload).
+
+---
+
+## License / ライセンス
+
+- Copyright © 2026 n-s-lab.tokyo
+- Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and the source repository at [https://github.com/ta-sato-nslab/RESONABOX-UnusualFxs](https://github.com/ta-sato-nslab/RESONABOX-UnusualFxs).
+- Built with the **Resona SDK** (Copyright © 2026 Livtra Technology Co., Ltd., licensed under GNU GPL-3.0).
+
+---
+
+- Copyright © 2026 n-s-lab.tokyo
+- 本プロジェクトは **GNU General Public License v3.0 (GPL-3.0)** の下でライセンスされています（詳細は [LICENSE](LICENSE) およびソースリポジトリ [https://github.com/ta-sato-nslab/RESONABOX-UnusualFxs](https://github.com/ta-sato-nslab/RESONABOX-UnusualFxs) を参照）。
+- **Resona SDK**（Copyright © 2026 Livtra Technology Co., Ltd.、GNU GPL-3.0 ライセンス）を使用して構築されています。
