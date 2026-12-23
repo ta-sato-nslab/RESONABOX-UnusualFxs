@@ -4,41 +4,37 @@
 
 **Rarely-used special effects for the edge of your pedalboard — packed into a single RESONA BOX.**
 
-UnusualFxs brings together 7 expressive, specialty effects (**Feedbacker**, **Pitch Bend**, **Frequency Shifter**, **Glitch Repeater / Freeze**, **Slicer**, **Retrorizer / Tape Warble**, and **Tape Stop**) plus a muted **Strobe Tuner** in one fast, zero-reboot Box App. It is designed primarily for simple standalone use at the edge of your pedalboard or FX loop, while also supporting simultaneous multi-effect chains via **MultiFxMode** and full **MIDI** control.
+UnusualFxs brings together 7 expressive specialty effects (**Feedbacker**, **Pitch Bend**, **Frequency Shifter**, **Glitch Repeater / Freeze**, **Slicer**, **Retrorizer / Tape Warble**, and **Tape Stop**) plus a muted **Strobe Tuner** in one fast, zero-reboot Box App. It is designed primarily for simple standalone single-effect use at the edge of your pedalboard or FX loop, with full **MIDI** control available when you want to integrate it into a larger rig.
 
 ---
 
 **めったに使わない特殊効果のエフェクトを、ボードの端に置いた RESONA BOX で実現。**
 
-UnusualFxs は、7系統の個性的な特殊エフェクト（**Feedbacker / Pitch Bend / Freq Shifter / Glitch Repeater / Slicer / Retrorizer / Tape Stop**）とミュート付き **Strobe Tuner** を1つの Box App に凝縮しました。基本は単体エフェクトとしてのシンプルな運用を想定しつつ、**MultiFxMode**（マルチストンプ風チェーン一覧）や **MIDI 連携** による複数同時利用も視野に入れた設計です。アプリ起動時に付属 DSP（`UnusualFxs DSP`）を演奏チェーンへ自動ロードし、保存済みプリセット枠への書き込みは行いません。
+UnusualFxs は、7系統の個性的な特殊エフェクト（**Feedbacker / Pitch Bend / Freq Shifter / Glitch Repeater / Slicer / Retrorizer / Tape Stop**）とミュート付き **Strobe Tuner** を1つの Box App に凝縮しました。基本は単体エフェクトとしてのシンプルな運用を想定しつつ、必要に応じて **MIDI 連携** にも対応した設計です。アプリ起動時に付属 DSP（`UnusualFxs DSP`）を演奏チェーンへ自動ロードし、保存済みプリセット枠への書き込みは行いません。
 
 ---
 
 ## Screen Previews / 画面プレビュー
 
-| Chain View (`MultiFxMode`) | Pitch Bend |
+| Pitch Bend | Glitch Repeater |
 |---|---|
-| ![Chain View](images/chain.png) | ![Pitch Bend](images/pitch.png) |
+| ![Pitch Bend](images/pitch.png) | ![Glitch Repeater](images/glitch.png) |
 
-| Glitch Repeater | Slicer |
+| Slicer | Retrorizer |
 |---|---|
-| ![Glitch Repeater](images/glitch.png) | ![Slicer](images/slicer.png) |
+| ![Slicer](images/slicer.png) | ![Retrorizer](images/retrorizer.png) |
 
-| Retrorizer | Global Menu |
-|---|---|
-| ![Retrorizer](images/retrorizer.png) | ![Global Menu](images/menu.png) |
-
-| MIDI Settings |
+| Global Menu |
 |---|
-| ![MIDI Settings](images/midi.png) |
+| ![Global Menu](images/menu.png) |
 
 ---
 
-## Signal Chain & Accent Colors / シグナルチェーンとテーマカラー
+## Effects & Accent Colors / エフェクト一覧とテーマカラー
 
-All 7 effects can be toggled independently. When multiple effects are active simultaneously, audio flows in fixed series order from **Input (Right) -> Output (Left)**:
+All 7 effects can be switched instantly without rebooting and toggled independently. When multiple effects are active, audio flows in fixed series order:
 
-7つのエフェクトはすべて独立して ON/OFF でき、複数同時に有効な場合は以下の順序（入力側→出力側）で直列処理されます。
+7つのエフェクトは再起動なしで瞬時に切り替えでき、それぞれ独立して ON/OFF できます。複数同時に有効な場合は以下の順序（入力側→出力側）で直列処理されます。
 
 | # | Effect | Accent Color | RGB | Default MIDI ON/OFF CC |
 |---:|---|---|---|---:|
@@ -53,33 +49,27 @@ All 7 effects can be toggled independently. When multiple effects are active sim
 
 ---
 
-## Controls / 操作
+## Controls / 基本操作
 
-| Action / 操作 | Effect Screen (Standalone) | Chain Screen (`MultiFxMode`) | Global Menu / MIDI Settings |
-|---|---|---|---|
-| **Enc1 Turn** | Select parameter (vertical scroll) / パラメータ選択 | Move focus Left/Right (`OUT <- IN`) / フォーカス左右移動 | Select item / 項目選択 |
-| **Enc1 Click** | Return to Chain (`MultiFxMode` ON) / チェーン画面へ戻る | Open focused effect / 編集画面を開く | Open item / Toggle `MultiFxMode` |
-| **Enc1 Double** | Open Global Menu / メニューを開く | Open Global Menu / メニューを開く | Back / 前の画面へ戻る |
-| **Enc1 Long** | Toggle Key Lock / キーロック切替 | Toggle Key Lock / キーロック切替 | Toggle Key Lock / キーロック切替 |
-| **Enc2 Turn** | Edit value (1/3/8x speed accel) / 値変更（速度加速対応） | — | Edit MIDI CC / Toggle `MultiFxMode` |
-| **Enc2 Click** | Toggle current effect ON/OFF / ON/OFF切替 | Toggle focused effect ON/OFF / フォーカス中をON/OFF | Back / 前の画面へ戻る |
-| **Footswitch** | Toggle current effect ON/OFF / ON/OFF切替 | Toggle focused effect ON/OFF / フォーカス中をON/OFF | — |
-
-### MultiFxMode (Multi-Stomp Chain View / マルチストンプ風チェーン画面)
-- Enable **MultiFxMode** in Global Menu (default `OFF`, persisted across reboots) to switch to a 7-column pedalboard overview (`OUT <- IN`, right-to-left).
-- Active pedals fill with their signature accent color; **Pitch Bend** animates its red fill bottom-to-top in real time.
-- Turn **Enc1** to move across pedals, press **Enc2** or the **Footswitch** to toggle ON/OFF directly, and click **Enc1** to dive into parameters (click **Enc1** again to return to Chain).
-- グローバルメニューの **MultiFxMode**（初期値 `OFF`、保存対象）を `ON` にすると、ペダルボード慣習の **右（入力）→左（出力）** の7列チェーン画面が使えます。Pitch Bend はスイープ量に応じて赤ゲージが下から上へリアルタイムに伸びます。
+| Action / 操作 | Effect Screen / エフェクト画面 | Global Menu / MIDI Settings |
+|---|---|---|
+| **Enc1 Turn** | Select parameter (vertical scroll) / パラメータ選択 | Select item / 項目選択 |
+| **Enc1 Click** | — | Open item / 項目を開く |
+| **Enc1 Double** | Open Global Menu / グローバルメニューを開く | Back / 前の画面へ戻る |
+| **Enc1 Long** | Toggle Key Lock / キーロック切替 | Toggle Key Lock / キーロック切替 |
+| **Enc2 Turn** | Edit value (1/3/8x speed accel) / 値変更（速度加速対応） | Edit MIDI CC / 設定変更 |
+| **Enc2 Click** | Toggle current effect ON/OFF / ON/OFF切替 | Back / 前の画面へ戻る |
+| **Footswitch** | Toggle current effect ON/OFF / ON/OFF切替 | — |
 
 ### Key Lock, LED & Strobe Tuner / キーロック・LED・チューナー
-- Switching screens preserves every effect's ON/OFF state; colored bars next to the `ON/OFF` badge show other active effects in chain order.
+- Switching screens preserves every effect's ON/OFF state; small colored bars next to the `ON/OFF` badge show any other active effects in chain order.
 - LED lights in the active effect's accent color (current effect if active, otherwise first active effect in the chain; off when all bypassed or in Tuner).
 - Key Lock prevents accidental parameter edits while keeping ON/OFF switching and MIDI active.
 - **Strobe Tuner** mutes guitar output and displays note name, ±50 cent needle meter, and strobe bar. Turn **Enc2** to adjust A4 reference (`425.0–455.0 Hz` in `0.1 Hz` steps, default `440.0 Hz`, persisted).
 
 ---
 
-## Effects & Parameters / エフェクト別パラメータ
+## Parameters / エフェクト別パラメータ
 
 ### 1. Feedbacker (Acoustic Feedback / アコースティック・フィードバック)
 Amp-like sympathetic feedback model with 3 prime delay lines, in-loop tone shaping, soft-clip drive, and silence-gated self-limiting.
@@ -176,7 +166,13 @@ Turntable/tape deceleration with Stop, Bounce, and Half-Speed modes plus configu
 
 ---
 
-## MIDI & Tempo Sync / MIDI とテンポ同期
+## MIDI & Multi-Effect Use / MIDI と複数同時利用
+
+While UnusualFxs is built around simple single-effect operation, all 7 effects run in the DSP chain and can also be combined when needed via MIDI or the optional `MultiFxMode`.
+
+### MIDI Control & Tempo Sync / MIDI 制御とテンポ同期
+
+![MIDI Settings](images/midi.png)
 
 - Open **Global Menu -> MIDI Settings** to configure independent CCs for all 7 effects.
 - **ON/OFF** CCs treat `0–63` as OFF and `64–127` as ON. MIDI works regardless of which screen is currently displayed; assigning the same CC to multiple effects controls them together.
@@ -184,6 +180,14 @@ Turntable/tape deceleration with Stop, Bounce, and Half-Speed modes plus configu
 - **Tempo Sync** (available on all 6 time-based effects; excludes Retrorizer) locks to incoming MIDI Clock (`0xF8`):
   - **Slicer / Glitch Repeater**: automatically follows external BPM while clock is present.
   - **Feedbacker / Pitch Bend / Freq Shifter / Tape Stop**: scales Rise/Return (and Stop/Start Time) relative to 120 BPM (e.g. `200 ms` at `100 BPM` becomes `240 ms`) and reverts when clock stops.
+
+### Optional: MultiFxMode (OFF by default / 任意機能・初期値 OFF)
+
+![Chain View](images/chain.png)
+
+- For multi-effect pedalboard workflows, you can enable **MultiFxMode** in Global Menu (default `OFF`, persisted across reboots).
+- When enabled, a 7-column pedalboard chain view (`OUT <- IN`, right-to-left) lets you browse pedals with **Enc1 Turn**, toggle ON/OFF directly with **Enc2 Click** or the **Footswitch**, and click **Enc1** to jump into a pedal's parameter screen (click **Enc1** again to return to the chain view). Pitch Bend animates its red fill bottom-to-top in real time.
+- 複数エフェクトを画面上で俯瞰したい場合は、グローバルメニューの **MultiFxMode**（初期値 `OFF`）を `ON` にすることで、右（入力）→左（出力）の7列チェーン画面を利用できます。Enc1 回転で移動、Enc2 短押し／フットスイッチで直接 ON/OFF、Enc1 短押しで編集画面との行き来が可能です。
 
 ---
 
