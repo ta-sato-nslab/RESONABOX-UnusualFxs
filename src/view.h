@@ -1,0 +1,362 @@
+#ifndef MOMENTARY_FX_VIEW_H
+#define MOMENTARY_FX_VIEW_H
+
+#include <resona/ui.h>
+#include "../algorithms/unusual-fxs-dsp/src/parameters.h"
+#include "../algorithms/unusual-fxs-dsp/src/rhythm.h"
+
+namespace momentary_fx {
+
+struct ViewRow { const char *label; const char *value; };
+enum class Page { Effect, Menu, MidiMenu, Midi, Tuner, Chain };
+
+struct View {
+    Page page;
+    int mode;
+    int menu_accent_mode; // 0..kEffectCount-1 for effect accent, -1 for tuner/white
+    bool active;
+    bool locked;
+    bool ready;
+    bool multi_fx_mode;
+    int selected;
+    int first;
+    int count;
+    int total;
+    ViewRow rows[8];
+    const char *message;
+    int bend_progress;
+    const char *bend_value;
+    int slice_pattern;
+    int slice_step;
+    uint8_t active_mask;
+    uint8_t other_active_mask;
+    const char *tuner_reference;
+};
+
+constexpr const char *kChainVerticalLabels[kEffectCount] = {
+    "FEEDBK",
+    "PITCH",
+    "FSHIFT",
+    "GLITCH",
+    "SLICER",
+    "RETRO",
+    "TSTOP",
+};
+
+inline void view_rect(const resona_ui *u, int x, int y, int w, int h, uint16_t c) {
+    u->rect(u->ctx, x, y, w, h, c);
+}
+
+// The Box font advances six pixels per character at scale one.
+inline void view_text(const resona_ui *u, int x, int y, int scale, uint16_t c,
+                      const char *s, int max_chars) {
+    if (!s) return;
+    char buf[64];
+    int n = 0;
+    while (n < max_chars && n < 63 && s[n]) { buf[n] = s[n]; ++n; }
+    buf[n] = 0;
+    u->text(u->ctx, x, y, scale, c, buf);
+}
+
+inline void view_upper(const char *src, char *dst, int cap) {
+    int i = 0;
+    while (src && src[i] && i + 1 < cap) {
+        char c = src[i];
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+        dst[i++] = c;
+    }
+    dst[i] = 0;
+}
+
+// Keep each text run readable where the pitch fill crosses its bounds.
+inline void pitch_text(const resona_ui *u, int fill, int x, int y, int scale,
+                       uint16_t on, uint16_t off, uint16_t red, uint16_t dark,
+                       const char *s, int limit) {
+    if (!s) return;
+    int n = 0;
+    while (n < limit && n < 63 && s[n]) ++n;
+    const int width = n * 6 * scale;
+    const bool over = x + width <= fill;
+    const bool crosses = x < fill && x + width > fill;
+    if (crosses) {
+        const bool left = fill - x >= width / 2;
+        view_rect(u, x, y, width, 8 * scale, left ? red : dark);
+        view_text(u, x, y, scale, left ? on : off, s, limit);
+    } else {
+        view_text(u, x, y, scale, over ? on : off, s, limit);
+    }
+}
+
+inline void draw_other_active_bars(const resona_ui *u, uint8_t mask, bool locked,
+                                   bool dark_backing, uint16_t dark) {
+    if (!mask) return;
+    int count = 0;
+    for (int i = 0; i < kEffectCount; ++i) {
+        if (mask & (1u << i)) ++count;
+    }
+    if (!count) return;
+    const int y = locked ? 20 : 12;
+    const int h = locked ? 10 : 12;
+    const int total_w = count * 4 + (count - 1) * 2;
+    const int x0 = 250 - total_w;
+    if (dark_backing) {
+        view_rect(u, x0 - 2, y - 1, total_w + 4, h + 2, dark);
+    }
+    int x = x0;
+    for (int i = 0; i < kEffectCount; ++i) {
+        if (!(mask & (1u << i))) continue;
+        view_rect(u, x, y, 4, h, rgb565(kEffects[i].color));
+        x += 6;
+    }
+}
+
+inline void draw_scroll_arrow(const resona_ui *u, int x, int y, bool up, uint16_t c) {
+    // Crisp 7x4 pixel triangle pointing up or down (independent of bitmap font glyphs).
+    if (up) {
+        view_rect(u, x + 3, y,     1, 1, c);
+        view_rect(u, x + 2, y + 1, 3, 1, c);
+        view_rect(u, x + 1, y + 2, 5, 1, c);
+        view_rect(u, x,     y + 3, 7, 1, c);
+    } else {
+        view_rect(u, x,     y,     7, 1, c);
+        view_rect(u, x + 1, y + 1, 5, 1, c);
+        view_rect(u, x + 2, y + 2, 3, 1, c);
+        view_rect(u, x + 3, y + 3, 1, 1, c);
+    }
+}
+
+inline uint16_t effect_accent(int mode) {
+    if (mode >= 0 && mode < kEffectCount) return rgb565(kEffects[mode].color);
+    return rgb565(kTunerColor);
+}
+
+inline void draw_chain_view(resona_ui *u, const View &v, const char *upper_name) {
+    const uint16_t dark = RESONA_RGB(16, 22, 30);
+    const uint16_t slot_bg = RESONA_RGB(26, 35, 47);
+    const uint16_t white = RESONA_RGB(244, 246, 240);
+    const uint16_t muted = RESONA_RGB(151, 166, 177);
+    const uint16_t accent = effect_accent(v.mode);
+
+    view_rect(u, 0, 0, 320, 172, dark);
+    view_rect(u, 0, 0, 320, 3, accent);
+    view_text(u, 8, 7, 1, white, "CHAIN", 5);
+    view_text(u, 46, 7, 1, muted, "OUT <- IN", 9);
+    if (v.locked) view_text(u, 114, 7, 1, white, "LOCKED", 6);
+    if (!v.ready) {
+        view_text(u, 290, 7, 1, muted, "DSP", 3);
+    } else if (upper_name && upper_name[0]) {
+        const int x = 312 - resona_ui_text_width(1, upper_name);
+        view_text(u, x, 7, 1, accent, upper_name, 16);
+    }
+
+    // 7 vertical columns in pedalboard right-to-left order:
+    // col 0 (leftmost) = Effect 6 (Tape Stop) ... col 6 (rightmost) = Effect 0 (Feedbacker).
+    constexpr int kColY = 20;
+    constexpr int kColH = 123;
+    constexpr int kColW = 43;
+    constexpr int kColStep = 45;
+    constexpr int kColX0 = 3;
+
+    for (int col = 0; col < kEffectCount; ++col) {
+        const int id = (kEffectCount - 1) - col;
+        const int cx = kColX0 + col * kColStep;
+        const uint16_t col_accent = rgb565(kEffects[id].color);
+        const bool is_pitch = (id == kEffectPitch);
+        const bool is_on = (v.active_mask & (1u << id)) != 0;
+        const bool is_sel = (id == v.mode);
+        const int progress = v.bend_progress < 0 ? 0 : v.bend_progress > 1000 ? 1000 : v.bend_progress;
+        const int fill_h = is_pitch ? (progress * kColH / 1000) : 0;
+        const int fill_y = kColY + kColH - fill_h;
+
+        if (is_pitch) {
+            view_rect(u, cx, kColY, kColW, kColH, slot_bg);
+            view_rect(u, cx, kColY, kColW, 5, col_accent);
+            view_rect(u, cx, kColY + kColH - 2, kColW, 2, muted);
+            if (fill_h > 0) view_rect(u, cx, fill_y, kColW, fill_h, col_accent);
+        } else if (is_on) {
+            view_rect(u, cx, kColY, kColW, kColH, col_accent);
+        } else {
+            view_rect(u, cx, kColY, kColW, kColH, slot_bg);
+            view_rect(u, cx, kColY, kColW, 5, col_accent);
+            view_rect(u, cx, kColY + kColH - 2, kColW, 2, muted);
+        }
+
+        // Render effect label vertically, one bold scale-2 glyph per row.
+        const char *label = kChainVerticalLabels[id];
+        int len = 0;
+        while (label[len]) ++len;
+        constexpr int kCharStep = 17;
+        const int total_h = len * kCharStep - 1;
+        const int start_y = kColY + 6 + (112 - total_h) / 2;
+        const int text_x = cx + (kColW - 12) / 2;
+        for (int i = 0; i < len; ++i) {
+            const int char_y = start_y + i * kCharStep;
+            char ch[2] = {label[i], 0};
+            if (is_pitch) {
+                const bool in_fill = fill_h > 0 && (char_y + 8) >= fill_y;
+                const bool crosses = fill_h > 0 && char_y < fill_y && (char_y + 16) > fill_y;
+                if (crosses) {
+                    view_rect(u, text_x, char_y, 12, 16, in_fill ? col_accent : slot_bg);
+                }
+                view_text(u, text_x, char_y, 2, in_fill ? dark : white, ch, 1);
+            } else {
+                view_text(u, text_x, char_y, 2, is_on ? dark : white, ch, 1);
+            }
+        }
+
+        if (is_sel) {
+            view_rect(u, cx, kColY, kColW, 2, white);
+            view_rect(u, cx, kColY + kColH - 2, kColW, 2, white);
+            view_rect(u, cx, kColY, 2, kColH, white);
+            view_rect(u, cx + kColW - 2, kColY, 2, kColH, white);
+            view_rect(u, cx + 10, kColY + kColH + 2, kColW - 20, 2, white);
+        }
+    }
+
+    view_rect(u, 0, 148, 320, 1, muted);
+    const char *footer = v.message ? v.message : "E1 SEL/CLK EDIT/2X MENU  E2 ON/OFF";
+    view_text(u, 8, 156, 1, white, footer, 51);
+}
+
+inline void draw_view(resona_ui *u, const View &v) {
+    const uint16_t dark = RESONA_RGB(16, 22, 30);
+    const uint16_t white = RESONA_RGB(244, 246, 240);
+    const uint16_t muted = RESONA_RGB(151, 166, 177);
+    const uint16_t accent = v.page == Page::Tuner ? rgb565(kTunerColor) :
+                            v.page == Page::Menu ? effect_accent(v.menu_accent_mode) :
+                            effect_accent(v.mode);
+
+    char upper_name[20]{};
+    const char *raw_name = (v.mode >= 0 && v.mode < kEffectCount) ? kEffects[v.mode].name : "";
+    view_upper(raw_name, upper_name, sizeof(upper_name));
+
+    if (v.page == Page::Chain) {
+        draw_chain_view(u, v, upper_name);
+        return;
+    }
+
+    const bool effect = v.page == Page::Effect;
+    const bool lit = effect && v.active;
+    const bool pitch = effect && v.mode == kEffectPitch;
+    const bool slicer = effect && v.mode == kEffectSlicer;
+    const int progress = v.bend_progress < 0 ? 0 : v.bend_progress > 1000 ? 1000 : v.bend_progress;
+    const int fill = progress * 320 / 1000;
+    const uint16_t bg = lit ? accent : dark;
+    const uint16_t fg = lit ? dark : white;
+    const uint16_t sub = lit ? dark : muted;
+    const char *effect_hint = v.multi_fx_mode
+        ? "E1 SEL/CLK CHAIN/2X MENU  E2 EDIT/ON"
+        : "E1 SELECT / HOLD LOCK / 2X MENU  E2 EDIT / ON";
+
+    int name_len = 0;
+    while (upper_name[name_len]) ++name_len;
+
+    view_rect(u, 0, 0, 320, 172, bg);
+    if (pitch) {
+        view_rect(u, 0, 0, 320, 172, dark);
+        if (fill > 0) view_rect(u, 0, 0, fill, 172, accent);
+    }
+
+    if (effect) {
+        if (pitch) {
+            view_rect(u, 0, 0, 320, 3, muted);
+            pitch_text(u, fill, 12, 9, 3, dark, accent, accent, dark, upper_name, 12);
+            view_rect(u, 254, 7, 56, 24, dark);
+            view_text(u, 264, 11, 2, white, v.ready ? (v.active ? "ON" : "OFF") : "DSP", 3);
+            if (v.locked) {
+                const int lock_y = v.other_active_mask ? 9 : 14;
+                pitch_text(u, fill, 206, lock_y, 1, dark, white, accent, dark, "LOCKED", 6);
+            }
+            draw_other_active_bars(u, v.other_active_mask, v.locked, fill > 210, dark);
+            for (int i = 0; i < v.count && i < 6; ++i) {
+                const int y = 37 + i * 16;
+                if (v.first + i == v.selected) view_rect(u, 8, y - 2, 3, 14, white);
+                pitch_text(u, fill, 17, y, 2, dark, white, accent, dark, v.rows[i].label, 15);
+                const int x = 306 - resona_ui_text_width(2, v.rows[i].value);
+                pitch_text(u, fill, x, y, 2, dark, white, accent, dark, v.rows[i].value, 12);
+            }
+            pitch_text(u, fill, 12, 135, 1, dark, white, accent, dark, v.message, 35);
+            if (v.bend_value) {
+                const int x = 306 - resona_ui_text_width(1, v.bend_value);
+                pitch_text(u, fill, x, 135, 1, dark, white, accent, dark, v.bend_value, 16);
+            }
+            view_rect(u, 8, 147, 304, 1, muted);
+            pitch_text(u, fill, 8, 156, 1, dark, white, accent, dark, effect_hint, 51);
+            return;
+        }
+
+        view_rect(u, 0, 0, 320, 3, lit ? dark : accent);
+        const int title_scale = name_len <= 10 ? 3 : 2;
+        const int title_y = title_scale == 3 ? 9 : 13;
+        view_text(u, 12, title_y, title_scale, lit ? dark : accent, upper_name, 16);
+        view_rect(u, 254, 7, 56, 24, lit ? dark : accent);
+        view_text(u, 264, 11, 2, lit ? white : dark, lit ? "ON" : (v.ready ? "OFF" : "DSP"), 3);
+        if (v.locked) {
+            const int lock_y = v.other_active_mask ? 9 : 14;
+            view_text(u, 206, lock_y, 1, fg, "LOCKED", 6);
+        }
+        draw_other_active_bars(u, v.other_active_mask, v.locked, lit, dark);
+
+        const int max_rows = slicer ? 4 : 6;
+        const bool scrollable = !slicer && v.total > max_rows;
+        const int value_right = scrollable ? 304 : 306;
+        for (int i = 0; i < v.count && i < max_rows; ++i) {
+            const int y = 37 + i * 16;
+            const bool selected = v.first + i == v.selected;
+            if (selected) view_rect(u, 8, y - 2, 3, 14, lit ? dark : accent);
+            view_text(u, 17, y, 2, selected && !lit ? accent : fg, v.rows[i].label, 15);
+            const int x = value_right - resona_ui_text_width(2, v.rows[i].value);
+            view_text(u, x, y, 2, fg, v.rows[i].value, 12);
+        }
+        if (scrollable) {
+            if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, lit ? dark : accent);
+            if (v.first + v.count < v.total) draw_scroll_arrow(u, 310, 124, false, lit ? dark : accent);
+        }
+        if (slicer) {
+            for (unsigned step = 0; step < 16; ++step) {
+                const bool gate = slice_step_on(v.slice_pattern, step);
+                const int x = 9 + int(step) * 19;
+                // Each marked step opens for its first half, then closes.
+                view_rect(u, x, 115, 8, 17, gate ? (lit ? dark : accent) : muted);
+                view_rect(u, x + 9, 124, 8, 8, lit ? dark : muted);
+                if (int(step) == v.slice_step) view_rect(u, x, 135, 17, 3, white);
+            }
+            if (v.message) view_text(u, 12, 139, 1, sub, v.message, 48);
+        } else {
+            if (v.message) view_text(u, 12, 135, 1, sub, v.message, 48);
+        }
+        view_rect(u, 8, 147, 304, 1, sub);
+        view_text(u, 8, 156, 1, fg, effect_hint, 51);
+        return;
+    }
+
+    const char *title = v.page == Page::Midi ? "MIDI" :
+                        v.page == Page::MidiMenu ? "MIDI SETTINGS" :
+                        v.page == Page::Tuner ? "STROBE TUNER" : "GLOBAL MENU";
+    view_rect(u, 0, 0, 320, 3, accent);
+    view_text(u, 8, 9, 2, white, title, 20);
+    view_text(u, 234, 13, 1, accent, v.page == Page::Tuner ? v.tuner_reference : upper_name, 14);
+    view_rect(u, 8, 31, 304, 1, muted);
+    if (v.page != Page::Tuner) {
+        const int count = v.count;
+        for (int i = 0; i < count; ++i) {
+            const int y = 37 + i * 16;
+            const bool selected = v.first + i == v.selected;
+            if (selected) view_rect(u, 8, y - 2, 300, 15, accent);
+            const uint16_t color = selected ? dark : white;
+            view_text(u, 14, y, 2, color, v.rows[i].label, 15);
+            if (v.rows[i].value) view_text(u, 200, y, 2, color, v.rows[i].value, 9);
+        }
+        if (v.first > 0) draw_scroll_arrow(u, 310, 38, true, accent);
+        if (v.first + count < v.total) draw_scroll_arrow(u, 310, 124, false, accent);
+        if (v.message) view_text(u, 8, 136, 1, muted, v.message, 50);
+    }
+    view_rect(u, 0, 148, 320, 1, muted);
+    const char *hint = v.page == Page::Tuner ? "MUTED   E2 TURN A4 / PRESS EXIT" :
+                       v.page == Page::Midi ? "E1 SELECT   E2 EDIT / PRESS BACK" :
+                                             "E1 SELECT / PRESS OPEN   E2 PRESS BACK";
+    view_text(u, 8, 156, 1, white, hint, 51);
+}
+
+} // namespace momentary_fx
+#endif

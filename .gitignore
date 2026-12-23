@@ -1,0 +1,11 @@
+build/
+algorithms/*/build/
+*.o
+*.obj
+*.elf
+*.map
+*.dll
+*.exe
+.resona-sdk-staging/
+.resona-sdk-backup/
+.resona-sdk-lock-*

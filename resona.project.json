@@ -1,0 +1,10 @@
+{
+  "name": "UnusualFxs",
+  "id": "org.nslab.unusual-fxs",
+  "version": "0.5.2",
+  "developer": "n-s-lab.tokyo",
+  "api": 1,
+  "kind": "app",
+  "description": "Rarely-used special effects for the edge of your pedalboard: Feedbacker, Pitch Bend, Frequency Shifter, Glitch Repeater/Freeze, Slicer, Retrorizer/Tape Warble, Tape Stop + Strobe Tuner. Designed for simple standalone use with MultiFxMode chain view and full MIDI control.",
+  "sources": ["src/app.cpp"]
+}
