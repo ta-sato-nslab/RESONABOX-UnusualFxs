@@ -5,6 +5,6 @@
   "developer": "n-s-lab.tokyo",
   "api": 1,
   "kind": "app",
-  "description": "Rarely-used special effects for the edge of your pedalboard: Feedbacker, Pitch Bend, Frequency Shifter, Glitch Repeater/Freeze, Slicer, Retrorizer/Tape Warble, and Tape Stop + Strobe Tuner. Designed for simple standalone use with full MIDI control.",
+  "description": "Rarely-used special effects for the edge of your pedalboard: Feedbacker, Pitch Bend, Frequency Shifter, Glitch Repeater/Freeze, Slicer, Retrorizer/Tape Warble, and Tape Stop + Chromatic Tuner. Designed for simple standalone use with full MIDI control.",
   "sources": ["src/app.cpp"]
 }

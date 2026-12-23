@@ -332,7 +332,7 @@ inline void draw_view(resona_ui *u, const View &v) {
 
     const char *title = v.page == Page::Midi ? "MIDI" :
                         v.page == Page::MidiMenu ? "MIDI SETTINGS" :
-                        v.page == Page::Tuner ? "STROBE TUNER" : "GLOBAL MENU";
+                        v.page == Page::Tuner ? "CHROMATIC TUNER" : "GLOBAL MENU";
     view_rect(u, 0, 0, 320, 3, accent);
     view_text(u, 8, 9, 2, white, title, 20);
     view_text(u, 234, 13, 1, accent, v.page == Page::Tuner ? v.tuner_reference : upper_name, 14);

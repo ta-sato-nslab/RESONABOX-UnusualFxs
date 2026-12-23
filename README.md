@@ -4,13 +4,13 @@
 
 **Rarely-used special effects for the edge of your pedalboard — packed into a single RESONA BOX.**
 
-UnusualFxs brings together 7 expressive specialty effects (**Feedbacker**, **Pitch Bend**, **Frequency Shifter**, **Glitch Repeater / Freeze**, **Slicer**, **Retrorizer / Tape Warble**, and **Tape Stop**) plus a muted **Strobe Tuner** in one fast, zero-reboot Box App. It is designed primarily for simple standalone single-effect use at the edge of your pedalboard or FX loop, with full **MIDI** control available when you want to integrate it into a larger rig.
+UnusualFxs brings together 7 expressive specialty effects (**Feedbacker**, **Pitch Bend**, **Frequency Shifter**, **Glitch Repeater / Freeze**, **Slicer**, **Retrorizer / Tape Warble**, and **Tape Stop**) plus a muted **Chromatic Tuner** in one fast, zero-reboot Box App. It is designed primarily for simple standalone single-effect use at the edge of your pedalboard or FX loop, with full **MIDI** control available when you want to integrate it into a larger rig.
 
 ---
 
 **めったに使わない特殊効果のエフェクトを、ボードの端に置いた RESONA BOX で実現。**
 
-UnusualFxs は、7系統の個性的な特殊エフェクト（**Feedbacker / Pitch Bend / Freq Shifter / Glitch Repeater / Slicer / Retrorizer / Tape Stop**）とミュート付き **Strobe Tuner** を1つの Box App に凝縮しました。基本は単体エフェクトとしてのシンプルな運用を想定しつつ、必要に応じて **MIDI 連携** にも対応した設計です。アプリ起動時に付属 DSP（`UnusualFxs DSP`）を演奏チェーンへ自動ロードし、保存済みプリセット枠への書き込みは行いません。
+UnusualFxs は、7系統の個性的な特殊エフェクト（**Feedbacker / Pitch Bend / Freq Shifter / Glitch Repeater / Slicer / Retrorizer / Tape Stop**）とミュート付き **クロマチックチューナー** を1つの Box App に凝縮しました。基本は単体エフェクトとしてのシンプルな運用を想定しつつ、必要に応じて **MIDI 連携** にも対応した設計です。アプリ起動時に付属 DSP（`UnusualFxs DSP`）を演奏チェーンへ自動ロードし、保存済みプリセット枠への書き込みは行いません。
 
 ---
 
@@ -45,7 +45,7 @@ All 7 effects can be switched instantly without rebooting and toggled independen
 | 5 | **Slicer** | Blue | `(55, 145, 242)` | CC 81 |
 | 6 | **Retrorizer** | Yellow | `(234, 179, 8)` | CC 85 |
 | 7 | **Tape Stop** | Purple | `(168, 85, 247)` | CC 86 |
-| — | **Strobe Tuner** | White | `(244, 246, 240)` | — |
+| — | **Chromatic Tuner** | White | `(244, 246, 240)` | — |
 
 ---
 
@@ -61,11 +61,11 @@ All 7 effects can be switched instantly without rebooting and toggled independen
 | **Enc2 Click** | Toggle current effect ON/OFF / ON/OFF切替 | Back / 前の画面へ戻る |
 | **Footswitch** | Toggle current effect ON/OFF / ON/OFF切替 | — |
 
-### Key Lock, LED & Strobe Tuner / キーロック・LED・チューナー
+### Key Lock, LED & Chromatic Tuner / キーロック・LED・チューナー
 - Switching screens preserves every effect's ON/OFF state; small colored bars next to the `ON/OFF` badge show any other active effects in chain order.
 - LED lights in the active effect's accent color (current effect if active, otherwise first active effect in the chain; off when all bypassed or in Tuner).
 - Key Lock prevents accidental parameter edits while keeping ON/OFF switching and MIDI active.
-- **Strobe Tuner** mutes guitar output and displays note name, ±50 cent needle meter, and strobe bar. Turn **Enc2** to adjust A4 reference (`425.0–455.0 Hz` in `0.1 Hz` steps, default `440.0 Hz`, persisted).
+- **Chromatic Tuner** mutes guitar output and displays note name, ±50 cent needle meter, and a pitch-deviation strobe-style indicator bar (クロマチックチューナーは出力をミュートし、音名・±50セント針式メーター・音程偏差に応じたストロボ風インジケーターを表示します). Turn **Enc2** to adjust A4 reference (`425.0–455.0 Hz` in `0.1 Hz` steps, default `440.0 Hz`, persisted).
 
 ---
 

@@ -4,6 +4,6 @@
   "version": "0.5.2",
   "developer": "n-s-lab.tokyo",
   "api": 1,
-  "description": "7-effect special-FX DSP chain (Feedbacker, Pitch Bend, Frequency Shifter, Glitch Repeater/Freeze, Slicer, Retrorizer/Tape Warble, Tape Stop) and strobe tuner for UnusualFxs",
+  "description": "7-effect special-FX DSP chain (Feedbacker, Pitch Bend, Frequency Shifter, Glitch Repeater/Freeze, Slicer, Retrorizer/Tape Warble, Tape Stop) and chromatic tuner for UnusualFxs",
   "sources": ["src/main.cpp"]
 }
