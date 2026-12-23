@@ -6,7 +6,7 @@ namespace momentary_fx {
 
 constexpr char kPackId[] = "org.nslab.unusual-fxs.fx.dsp";
 constexpr char kPackName[] = "UnusualFxs DSP";
-constexpr char kVersion[] = "0.5.4";
+constexpr char kVersion[] = "0.5.5";
 
 constexpr int kA4MinTenths = 4250;
 constexpr int kA4MaxTenths = 4550;
@@ -155,7 +155,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Rise",        1,   100,   30, "s"},
     {"Return",     50,  2000,   50, "ms"},
     {"Mix",         0,   100,  100, "%"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 
     // Pitch Bend
     {"Shift",     -24,    24,   12, "st"},
@@ -163,7 +163,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Return",     10,  2000,  200, "ms"},
     {"Mix",         0,   100,  100, "%"},
     {"Curve",    -100,   100,    0, "%"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 
     // Frequency Shifter
     {"Shift",   -1000,  1000,  120, "Hz"},
@@ -171,7 +171,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Return",     10,  2000,  150, "ms"},
     {"Feedback",    0,    95,   20, "%"},
     {"Mix",         0,   100,  100, "%"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 
     // Glitch Repeater
     {"Mode",        0,     3,    0, ""},
@@ -184,14 +184,14 @@ constexpr ParameterSpec kParameters[] = {
     {"Decay",       0,   100,  100, "%"},
     {"Dry",         0,   100,    0, "%"},
     {"Wet",         0,   100,  100, "%"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 
     // Slicer
     {"Pattern",     0,     5,    1, ""},
     {"Clock",       0,     1,    0, ""},
     {"BPM",        40,   300,  120, "BPM"},
     {"Time",       10,  2000,  500, "ms"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 
     // Retrorizer
     {"Band",        0,     3,    1, ""},
@@ -204,7 +204,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Dropout",     0,   100,    0, "%"},
     {"Mix",         0,   100,  100, "%"},
     {"Off Time",    0,   200,    0, "s"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 
     // Tape Stop
     {"Mode",        0,     3,    0, ""},
@@ -212,7 +212,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Start Time",  0,  2000,  200, "ms"},
     {"Curve",    -100,   100,    0, "%"},
     {"Mix",         0,   100,  100, "%"},
-    {"Level",     -24,    12,    0, "dB"},
+    {"Level",    -240,   120,    0, "dB"},
 };
 
 static_assert(sizeof(kParameters) / sizeof(kParameters[0]) == kParamCount);

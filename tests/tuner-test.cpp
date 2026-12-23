@@ -58,13 +58,13 @@ int main()
     float *outputs[] = {output};
     uint32_t commit = 0;
 
-    // Test 3-write Slot/Value/Commit protocol + Pitch Level with Mix=0.
-    send_param(module, state.data(), kPitchLevel, 6, commit);
+    // Test 3-write Slot/Value/Commit protocol + Pitch Level in 0.1 dB tenths (+6.5 dB = 65) with Mix=0.
+    send_param(module, state.data(), kPitchLevel, 65, commit);
     send_param(module, state.data(), kPitchMix, 0, commit);
     for (auto &sample : input) sample = 0.25f;
     module->set_param(state.data(), kWirePerformance, float(1 << kEffectPitch));
     for (int block = 0; block < 200; ++block) module->process(state.data(), inputs, outputs, 64);
-    assert(std::abs(output[63] - 0.25f * std::pow(10.0f, 6.0f / 20.0f)) < 0.01f);
+    assert(std::abs(output[63] - 0.25f * std::pow(10.0f, 6.5f / 20.0f)) < 0.01f);
     module->set_param(state.data(), kWirePerformance, 0);
     for (int block = 0; block < 200; ++block) module->process(state.data(), inputs, outputs, 64);
     assert(output[63] == input[63]);
@@ -82,7 +82,7 @@ int main()
     send_atomic(kSlicerPattern, 3);
     send_atomic(kSlicerClock, 1);
     send_atomic(kSlicerStepMs, 40);
-    send_atomic(kSlicerLevel, -6);
+    send_atomic(kSlicerLevel, -60);
     module->set_param(state.data(), kWirePerformance, float((1 << kEffectPitch) | (1 << kEffectSlicer)));
     for (int block = 0; block < 75; ++block) module->process(state.data(), inputs, outputs, 64);
     resona_ui telemetry_ui{};

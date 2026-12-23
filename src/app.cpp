@@ -12,18 +12,20 @@ using namespace momentary_fx;
 constexpr int kMenuTuner = kEffectCount;           // 7
 constexpr int kMenuMultiFx = kEffectCount + 1;     // 8
 constexpr int kMenuMidi = kEffectCount + 2;        // 9
-constexpr int kMenuCount = kEffectCount + 3;       // 10
+constexpr int kMenuReset = kEffectCount + 3;       // 10
+constexpr int kMenuCount = kEffectCount + 4;       // 11
 constexpr int kFootswitch = 2;
 constexpr uint32_t kStoreVersionV1 = 0x4d465801u;
 constexpr uint32_t kStoreVersionV2 = 0x4d465802u;
 constexpr uint32_t kStoreVersionV3 = 0x4d465803u;
-constexpr uint32_t kStoreVersion = 0x4d465804u;
+constexpr uint32_t kStoreVersionV4 = 0x4d465804u;
+constexpr uint32_t kStoreVersion = 0x4d465805u;
 constexpr uint32_t kSaveDelayMs = 650;
 constexpr int kDisplayRows = 6;
 constexpr int kMaxEffectParams = 11;
 constexpr int kMidiEncoderBase = kParamCount;
 constexpr int kTunerEncoderTarget = kMidiEncoderBase + kEffectCount * (kMaxEffectParams + 2);
-constexpr char kAppVersion[] = "0.5.4";
+constexpr char kAppVersion[] = "0.5.5";
 
 // Default MIDI switch CCs in EffectId order (0..6):
 // Feedbacker=82, Pitch=80, FreqShifter=83, Glitch=84, Slicer=81, Retrorizer=85, TapeStop=86
@@ -93,6 +95,7 @@ struct State {
     int row;
     int midi_mode;
     int midi_row;
+    int confirm_row;
     int clock_bpm[kEffectCount];
     int bend_progress;
     int bend_tenths;
@@ -101,6 +104,8 @@ struct State {
     int tape_progress;
     uint32_t input_peak_until;
     uint32_t peak_poll_at;
+    uint32_t notice_until;
+    const char *notice_text;
     uint32_t enc2_last_ms;
     int enc2_target = -1;
     int enc2_direction;
@@ -173,6 +178,13 @@ bool is_discrete_param(Parameter id)
     return id == kGlitchMode || id == kGlitchClock || id == kGlitchDiv ||
            id == kSlicerPattern || id == kSlicerClock ||
            id == kRetroBand || id == kTapeMode;
+}
+
+bool is_level_param(Parameter id)
+{
+    return id == kFbLevel || id == kPitchLevel || id == kFreqLevel ||
+           id == kGlitchLevel || id == kSlicerLevel || id == kRetroLevel ||
+           id == kTapeLevel;
 }
 
 // Build visible parameter list for the current effect screen.
@@ -249,7 +261,7 @@ void load_settings(State &s)
     uint32_t version = 0;
     if (s.p->app_store_read(0, &version, sizeof(version)) != RESONA_OK) return;
 
-    if (version == kStoreVersion) {
+    if (version == kStoreVersion || version == kStoreVersionV4) {
         Settings stored{};
         if (s.p->app_store_read(0, &stored, sizeof(stored)) != RESONA_OK) return;
         if (stored.a4_tenths >= kA4MinTenths && stored.a4_tenths <= kA4MaxTenths) {
@@ -267,8 +279,11 @@ void load_settings(State &s)
         s.settings.multi_fx_mode = stored.multi_fx_mode == 1 ? 1u : 0u;
         s.settings.last_mode = static_cast<uint8_t>(bound(stored.last_mode, 0, kEffectCount - 1));
         for (uint32_t i = 0; i < kParamCount; ++i) {
+            const auto id = static_cast<Parameter>(i);
+            int val = stored.params[i];
+            if (version == kStoreVersionV4 && is_level_param(id)) val *= 10;
             s.settings.params[i] = static_cast<int16_t>(
-                bound(stored.params[i], kParameters[i].min, kParameters[i].max));
+                bound(val, kParameters[i].min, kParameters[i].max));
         }
         return;
     }
@@ -670,6 +685,34 @@ void set_multi_fx_mode(State &s, bool enabled)
     s.save_at = s.now_ms + kSaveDelayMs;
 }
 
+void reset_all_defaults(State &s)
+{
+    init_default_settings(s.settings);
+    s.mode = kEffectFeedbacker;
+    s.row = 0;
+    s.midi_mode = 0;
+    s.midi_row = 0;
+    for (int i = 0; i < kEffectCount; ++i) {
+        s.active[i] = false;
+        s.clock_bpm[i] = -1;
+    }
+    for (uint32_t i = 0; i < kParamCount; ++i) {
+        s.values[i] = kParameters[i].initial;
+        if (s.ready) send_param(s, static_cast<Parameter>(i), s.values[i]);
+    }
+    if (s.ready) send_performance(s, 0);
+    s.save_pending = false;
+    if (s.p->app_store_write) {
+        s.control_error = s.p->app_store_write(0, &s.settings, sizeof(s.settings));
+    }
+    s.notice_text = "Defaults restored";
+    s.notice_until = s.now_ms + 2500u;
+    if (!s.notice_until) s.notice_until = 1u;
+    s.page = Page::Menu;
+    s.menu_row = kMenuReset;
+    update_led(s);
+}
+
 void select_menu(State &s)
 {
     if (s.menu_row >= 0 && s.menu_row < kEffectCount) {
@@ -686,6 +729,9 @@ void select_menu(State &s)
         set_multi_fx_mode(s, !s.settings.multi_fx_mode);
     } else if (s.menu_row == kMenuMidi) {
         s.page = Page::MidiMenu;
+    } else if (s.menu_row == kMenuReset) {
+        s.confirm_row = 0; // Default to Cancel for safety.
+        s.page = Page::ConfirmReset;
     }
     update_led(s);
 }
@@ -703,6 +749,7 @@ void back(State &s)
         update_led(s);
         break;
     case Page::MidiMenu:
+    case Page::ConfirmReset:
         s.page = Page::Menu;
         break;
     case Page::Midi:
@@ -761,6 +808,9 @@ void turn(State &s, uint32_t encoder, int delta)
         break;
     case Page::MidiMenu:
         if (selector) s.midi_mode = bound(s.midi_mode + delta, 0, kEffectCount - 1);
+        break;
+    case Page::ConfirmReset:
+        if (selector) s.confirm_row = bound(s.confirm_row + delta, 0, 1);
         break;
     case Page::Midi: {
         const int rows = midi_row_count(s.midi_mode);
@@ -829,7 +879,10 @@ void event(void *memory, const resona_app_event *ev)
         if (selector && in.kind == RESONA_EVENT_DOUBLE) back(s);
         else if (in.kind == RESONA_EVENT_CLICK && !selector) back(s);
         else if (in.kind == RESONA_EVENT_CLICK && selector && s.page == Page::Menu) select_menu(s);
-        else if (in.kind == RESONA_EVENT_CLICK && selector && s.page == Page::MidiMenu) {
+        else if (in.kind == RESONA_EVENT_CLICK && selector && s.page == Page::ConfirmReset) {
+            if (s.confirm_row == 1) reset_all_defaults(s);
+            else s.page = Page::Menu;
+        } else if (in.kind == RESONA_EVENT_CLICK && selector && s.page == Page::MidiMenu) {
             s.midi_row = 0;
             s.page = Page::Midi;
         } else if (in.kind == RESONA_EVENT_CLICK && selector && s.page == Page::Chain) {
@@ -849,6 +902,12 @@ void event(void *memory, const resona_app_event *ev)
 void format_value(State &s, Parameter id, char *out, unsigned size)
 {
     const int value = s.values[id];
+    if (is_level_param(id)) {
+        const int mag = value < 0 ? -value : value;
+        const char *sign = value < 0 ? "-" : (value > 0 ? "+" : "");
+        s.p->format(out, size, "%s%d.%d dB", sign, mag / 10, mag % 10);
+        return;
+    }
     switch (id) {
     case kGlitchMode:
         s.p->format(out, size, "%s", kGlitchModeNames[bound(value, 0, 3)]);
@@ -984,7 +1043,7 @@ void frame(void *memory, uint32_t elapsed_ms)
     char reference[16]{};
     if (tuning) {
         const int freq = s.settings.a4_tenths;
-        s.p->format(reference, sizeof(reference), "A4 %d.%d HZ", freq / 10, freq % 10);
+        s.p->format(reference, sizeof(reference), "A4 %d.%dHz", freq / 10, freq % 10);
         v.tuner_reference = reference;
     }
     if (s.page == Page::Effect || s.page == Page::Chain) {
@@ -1006,6 +1065,9 @@ void frame(void *memory, uint32_t elapsed_ms)
         v.message = message;
     } else if (s.job) {
         v.message = "Loading DSP";
+    } else if (s.page == Page::Menu && s.notice_text && s.notice_until != 0 &&
+               int32_t(s.notice_until - s.now_ms) > 0) {
+        v.message = s.notice_text;
     } else if (s.page == Page::Effect && has_tempo_sync(s.mode) && s.settings.midi[s.mode].sync) {
         if (s.clock_bpm[s.mode] > 0) {
             s.p->format(message, sizeof(message), "MIDI CLOCK %d BPM", s.clock_bpm[s.mode]);
@@ -1044,10 +1106,14 @@ void frame(void *memory, uint32_t elapsed_ms)
                 v.rows[i] = {"Tuner", nullptr};
             } else if (logical == kMenuMultiFx) {
                 v.rows[i] = {"MultiFxMode", s.settings.multi_fx_mode ? "ON" : "OFF"};
-            } else {
+            } else if (logical == kMenuMidi) {
                 v.rows[i] = {"MIDI Settings", ">"};
+            } else {
+                v.rows[i] = {"Reset Defaults", ">"};
             }
         }
+    } else if (s.page == Page::ConfirmReset) {
+        v.selected = s.confirm_row;
     } else if (s.page == Page::MidiMenu) {
         v.total = kEffectCount;
         v.selected = s.midi_mode;

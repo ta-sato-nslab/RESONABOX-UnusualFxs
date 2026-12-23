@@ -93,15 +93,15 @@ void apply_effect_config(State &s, int eff) {
         case kEffectFeedbacker:
             s.feedbacker.configure(v[kFbFeedback], v[kFbTone], v[kFbLowCut],
                                    v[kFbDrive], v[kFbRiseMs] * 100.0f, v[kFbReturnMs], v[kFbMix]);
-            s.gains[kEffectFeedbacker] = resona_db_to_lin(v[kFbLevel]);
+            s.gains[kEffectFeedbacker] = resona_db_to_lin(v[kFbLevel] * 0.1f);
             break;
         case kEffectPitch:
-            s.gains[kEffectPitch] = resona_db_to_lin(v[kPitchLevel]);
+            s.gains[kEffectPitch] = resona_db_to_lin(v[kPitchLevel] * 0.1f);
             break;
         case kEffectFreqShifter:
             s.freq_shifter.configure(v[kFreqShiftHz], v[kFreqRiseMs], v[kFreqReturnMs],
                                      v[kFreqFeedback], v[kFreqMix]);
-            s.gains[kEffectFreqShifter] = resona_db_to_lin(v[kFreqLevel]);
+            s.gains[kEffectFreqShifter] = resona_db_to_lin(v[kFreqLevel] * 0.1f);
             break;
         case kEffectGlitch:
             s.glitch.configure(static_cast<int>(v[kGlitchMode] + 0.5f),
@@ -114,13 +114,13 @@ void apply_effect_config(State &s, int eff) {
                                v[kGlitchDecay],
                                v[kGlitchDry],
                                v[kGlitchWet]);
-            s.gains[kEffectGlitch] = resona_db_to_lin(v[kGlitchLevel]);
+            s.gains[kEffectGlitch] = resona_db_to_lin(v[kGlitchLevel] * 0.1f);
             break;
         case kEffectSlicer:
             s.slicer.configure(static_cast<int>(v[kSlicerPattern] + 0.5f),
                                v[kSlicerBpm], v[kSlicerStepMs],
                                v[kSlicerClock] >= 0.5f);
-            s.gains[kEffectSlicer] = resona_db_to_lin(v[kSlicerLevel]);
+            s.gains[kEffectSlicer] = resona_db_to_lin(v[kSlicerLevel] * 0.1f);
             break;
         case kEffectRetrorizer:
             s.retrorizer.configure(static_cast<int>(v[kRetroBand] + 0.5f),
@@ -130,13 +130,13 @@ void apply_effect_config(State &s, int eff) {
                                    v[kRetroWarbleRate] * 0.1f,
                                    v[kRetroDropout], v[kRetroMix],
                                    v[kRetroOffTime] * 100.0f);
-            s.gains[kEffectRetrorizer] = resona_db_to_lin(v[kRetroLevel]);
+            s.gains[kEffectRetrorizer] = resona_db_to_lin(v[kRetroLevel] * 0.1f);
             break;
         case kEffectTapeStop:
             s.tape_stop.configure(static_cast<int>(v[kTapeMode] + 0.5f),
                                   v[kTapeStopMs], v[kTapeStartMs],
                                   v[kTapeCurve], v[kTapeMix]);
-            s.gains[kEffectTapeStop] = resona_db_to_lin(v[kTapeLevel]);
+            s.gains[kEffectTapeStop] = resona_db_to_lin(v[kTapeLevel] * 0.1f);
             break;
         default:
             break;

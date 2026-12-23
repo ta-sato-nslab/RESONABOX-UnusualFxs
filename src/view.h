@@ -8,7 +8,7 @@
 namespace momentary_fx {
 
 struct ViewRow { const char *label; const char *value; };
-enum class Page { Effect, Menu, MidiMenu, Midi, Tuner, Chain };
+enum class Page { Effect, Menu, MidiMenu, Midi, Tuner, Chain, ConfirmReset };
 
 struct View {
     Page page;
@@ -261,6 +261,7 @@ inline void draw_view(resona_ui *u, const View &v) {
     const uint16_t white = RESONA_RGB(244, 246, 240);
     const uint16_t muted = RESONA_RGB(151, 166, 177);
     const uint16_t accent = v.page == Page::Tuner ? rgb565(kTunerColor) :
+                            v.page == Page::ConfirmReset ? (v.selected == 1 ? RESONA_RGB(235, 65, 64) : rgb565(kTunerColor)) :
                             v.page == Page::Menu ? effect_accent(v.menu_accent_mode) :
                             effect_accent(v.mode);
 
@@ -399,7 +400,8 @@ inline void draw_view(resona_ui *u, const View &v) {
 
     const char *title = v.page == Page::Midi ? "MIDI" :
                         v.page == Page::MidiMenu ? "MIDI SETTINGS" :
-                        v.page == Page::Tuner ? "CHROMATIC TUNER" : "GLOBAL MENU";
+                        v.page == Page::ConfirmReset ? "RESET DEFAULTS" :
+                        v.page == Page::Tuner ? "TUNER" : "GLOBAL MENU";
     const uint16_t hdr_title = v.locked ? blend_rgb565(white, dark, 45) : white;
     const uint16_t hdr_right = v.locked ? blend_rgb565(accent, dark, 45) : accent;
     const uint16_t row_sel_bg = v.locked ? blend_rgb565(accent, dark, 45) : accent;
@@ -409,10 +411,26 @@ inline void draw_view(resona_ui *u, const View &v) {
 
     view_rect(u, 0, 0, 320, 3, hdr_right);
     view_text(u, 8, 9, 2, hdr_title, title, 20);
-    if (v.locked) draw_locked_badge(u, 192, 13, dark, white);
-    view_text(u, 234, 13, 1, hdr_right, v.page == Page::Tuner ? v.tuner_reference : upper_name, 14);
+    if (v.locked) {
+        draw_locked_badge(u, v.page == Page::Tuner ? 110 : 192, 13, dark, white);
+    }
+    if (v.page == Page::Tuner && v.tuner_reference) {
+        const int ref_x = 306 - resona_ui_text_width(2, v.tuner_reference);
+        view_text(u, ref_x, 9, 2, hdr_right, v.tuner_reference, 14);
+    } else if (v.page != Page::ConfirmReset) {
+        view_text(u, 234, 13, 1, hdr_right, upper_name, 14);
+    }
     view_rect(u, 8, 31, 304, 1, row_muted);
-    if (v.page != Page::Tuner) {
+    if (v.page == Page::ConfirmReset) {
+        view_text(u, 14, 42, 1, row_fg, "Reset all params, MIDI and settings?", 46);
+        const char *choices[2] = {"Cancel", "Reset"};
+        for (int i = 0; i < 2; ++i) {
+            const int y = 66 + i * 22;
+            const bool selected = (i == v.selected);
+            if (selected) view_rect(u, 8, y - 2, 300, 17, row_sel_bg);
+            view_text(u, 14, y, 2, selected ? row_sel_fg : row_fg, choices[i], 12);
+        }
+    } else if (v.page != Page::Tuner) {
         const int count = v.count;
         for (int i = 0; i < count; ++i) {
             const int y = 37 + i * 16;
@@ -432,6 +450,7 @@ inline void draw_view(resona_ui *u, const View &v) {
         view_rect(u, 0, 148, 320, 1, row_muted);
         const char *hint = v.page == Page::Tuner ? "MUTED   E2 TURN A4 / PRESS EXIT" :
                            v.page == Page::Midi ? "E1 SELECT   E2 EDIT / PRESS BACK" :
+                           v.page == Page::ConfirmReset ? "E1 SELECT / PRESS CONFIRM   E2 CANCEL" :
                                                  "E1 SELECT / PRESS OPEN   E2 PRESS BACK";
         view_text(u, 8, 156, 1, row_fg, hint, 51);
     }

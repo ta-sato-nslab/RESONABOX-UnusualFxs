@@ -115,6 +115,10 @@ resona_ui *no_screen(uint16_t **, uint32_t *) { return nullptr; }
 bool shows_bend{};
 bool shows_chain{};
 bool saw_fb_rise_30s{};
+bool saw_level_zero{};
+bool saw_level_pos{};
+bool saw_level_neg{};
+bool saw_defaults_restored{};
 bool saw_retro_off_off{};
 bool saw_retro_off_ms{};
 bool saw_input_peak_text{};
@@ -157,6 +161,10 @@ void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const cha
 {
     if (std::strcmp(value, "NOW -6.0 st") == 0) shows_bend = true;
     if (std::strcmp(value, "3.0 s") == 0) saw_fb_rise_30s = true;
+    if (std::strcmp(value, "0.0 dB") == 0) saw_level_zero = true;
+    if (std::strcmp(value, "+1.5 dB") == 0) saw_level_pos = true;
+    if (std::strcmp(value, "-3.2 dB") == 0) saw_level_neg = true;
+    if (std::strcmp(value, "Defaults restored") == 0) saw_defaults_restored = true;
     if (std::strcmp(value, "OFF") == 0 && y >= 37) saw_retro_off_off = true;
     if (std::strcmp(value, "2.5 s") == 0 && y >= 37) saw_retro_off_ms = true;
     if (std::strcmp(value, "! INPUT PEAK !  LOWER INPUT LEVEL") == 0) saw_input_peak_text = true;
@@ -166,7 +174,7 @@ void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const cha
         last_locked_color = color;
     }
     if (x == 8 && y == 9) std::snprintf(title_text, sizeof(title_text), "%s", value);
-    if (x == 234 && y == 13) std::snprintf(header_text, sizeof(header_text), "%s", value);
+    if ((x == 234 && y == 13) || (x >= 160 && y == 9)) std::snprintf(header_text, sizeof(header_text), "%s", value);
     if (x == 17) {
         std::snprintf(last_row_text, sizeof(last_row_text), "%s", value);
         last_row_color = color;
@@ -268,7 +276,7 @@ void test_encoder_acceleration(const resona_app *app, void *state, const resona_
     row(1);
     turn(1, 600); assert(logical_values[kSlicerLevel] == 1);
     turn(1, 640); assert(logical_values[kSlicerLevel] == 9);
-    turn(10, 650); assert(logical_values[kSlicerLevel] == 12);
+    turn(20, 650); assert(logical_values[kSlicerLevel] == 120);
 
     // Pitch MIDI via MIDI Settings submenu
     select_midi(app, state, kEffectPitch);
@@ -389,11 +397,19 @@ void test_scrolling_and_new_effects(const resona_app *app, void *state, resona_p
     assert(saw_fb_rise_30s);
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 7); // Last row: Level
     saw_scroll_up = saw_scroll_down = false;
+    saw_level_zero = saw_level_pos = saw_level_neg = false;
     app->frame(state, 16);
     assert(saw_scroll_up && !saw_scroll_down);
     assert(std::strcmp(last_row_text, "Level") == 0);
-    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 3, 100);
-    assert(logical_values[kFbLevel] == 3);
+    assert(saw_level_zero);
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 15, 100);
+    assert(logical_values[kFbLevel] == 15);
+    app->frame(state, 16);
+    assert(saw_level_pos); // "+1.5 dB"
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, -47, 250);
+    assert(logical_values[kFbLevel] == -32);
+    app->frame(state, 16);
+    assert(saw_level_neg); // "-3.2 dB"
 
     // Retrorizer (11 params -> scrolls vertically, yellow fill animation, Off Time OFF / ms)
     select_menu(app, state, kEffectRetrorizer);
@@ -548,7 +564,7 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     app->frame(state, 1);
     assert(!shows_chain);
     cc(app, state, 55, 127);
-    assert(logical_values[kRetroLevel] == 12);
+    assert(logical_values[kRetroLevel] == 120);
 
     // Key-lock dims normal parameter text while keeping the LOCKED badge crisp.
     assert(app->init(state, platform) == RESONA_OK);
@@ -625,9 +641,57 @@ void test_multi_fx_mode(const resona_app *app, void *state, resona_platform *pla
     assert(shows_chain); // MultiFxMode preserved!
     assert(logical_values[kPitchShift] == 12); // Defaults restored for params
     cc(app, state, 66, 127);
-    assert(logical_values[kGlitchLevel] == 12); // MIDI CC preserved!
+    assert(logical_values[kGlitchLevel] == 120); // MIDI CC preserved!
     select_menu(app, state, kEffectCount); // Tuner
     assert(performance_value == tuner_code(4420)); // A4 preserved!
+
+    // Verify v4 (0x4d465804u) -> v5 migration multiplies all 7 Level params by 10.
+    struct LegacySettingsV4 {
+        uint32_t version;
+        int32_t a4_tenths;
+        LegacyMidiV3 midi[kEffectCount];
+        uint8_t multi_fx_mode;
+        uint8_t last_mode;
+        int16_t params[kParamCount];
+    } v4{};
+    v4.version = 0x4d465804u;
+    v4.a4_tenths = 4400;
+    for (int i = 0; i < kEffectCount; ++i) {
+        v4.midi[i].switch_cc = int8_t(80 + i);
+        for (auto &c : v4.midi[i].cc) c = -1;
+    }
+    for (uint32_t i = 0; i < kParamCount; ++i) v4.params[i] = int16_t(kParameters[i].initial);
+    v4.params[kPitchLevel] = -3; // v4 -3 dB -> v5 -30 (-3.0 dB)
+    v4.params[kFbLevel] = 6;     // v4 +6 dB -> v5 +60 (+6.0 dB)
+    v4.last_mode = kEffectPitch;
+    std::memcpy(storage, &v4, sizeof(v4));
+    stored_bytes = sizeof(v4);
+    assert(app->init(state, platform) == RESONA_OK);
+    app->frame(state, 1);
+    app->frame(state, 1);
+    assert(logical_values[kPitchLevel] == -30);
+    assert(logical_values[kFbLevel] == 60);
+
+    // Verify Global Menu -> Reset Defaults (row 10): Cancel keeps settings, Reset restores & saves.
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_CLICK); // Turn Pitch ON
+    assert(performance_value == (1 << kEffectPitch));
+    select_menu(app, state, kEffectCount + 3); // Opens Page::ConfirmReset (cursor = 0 Cancel)
+    app->frame(state, 16);
+    assert(std::strcmp(title_text, "RESET DEFAULTS") == 0);
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_CLICK); // Click Cancel
+    assert(logical_values[kPitchLevel] == -30); // Still unchanged!
+    // Open ConfirmReset again, select Reset (row 1), click to confirm.
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_CLICK); // Still on Reset Defaults in Menu
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 1); // Select Reset
+    store_writes = 0;
+    saw_defaults_restored = false;
+    gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_CLICK, 0, 500);
+    app->frame(state, 16);
+    assert(store_writes > 0);
+    assert(saw_defaults_restored);
+    assert(performance_value == 0);
+    assert(logical_values[kPitchLevel] == 0);
+    assert(logical_values[kFbLevel] == 0);
 
     platform->app_store_read = nullptr;
     platform->app_store_write = nullptr;

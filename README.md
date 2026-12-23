@@ -65,7 +65,7 @@ All 7 effects can be switched instantly without rebooting and toggled independen
 - Switching screens preserves every effect's ON/OFF state; small colored bars next to the `ON/OFF` badge show any other active effects in chain order.
 - LED lights in the active effect's accent color (current effect if active, otherwise first active effect in the chain; off when all bypassed or in Tuner).
 - Key Lock prevents accidental parameter edits while keeping ON/OFF switching and MIDI active.
-- **Auto-Save**: All effect parameters, last selected effect, MIDI settings, A4 reference, and `MultiFxMode` are automatically saved shortly after editing; for live safety, all effects always start **OFF** on boot (各エフェクトのパラメータ、最後に選択したエフェクト、MIDI設定、A4基準周波数、MultiFxModeは編集後に自動保存されます。ライブでの安全のため、起動時はすべてのエフェクトがOFFから始まります).
+- **Auto-Save & Reset Defaults**: All effect parameters, last selected effect, MIDI settings, A4 reference, and `MultiFxMode` are automatically saved shortly after editing; for live safety, all effects always start **OFF** on boot. Use **Global Menu -> Reset Defaults** (with confirmation) to restore factory defaults at any time (各エフェクトのパラメータ、最後に選択したエフェクト、MIDI設定、A4基準周波数、MultiFxModeは編集後に自動保存されます。ライブでの安全のため、起動時はすべてのエフェクトがOFFから始まります。グローバルメニューの **Reset Defaults** から確認画面付きでいつでも初期化できます).
 - **Chromatic Tuner** mutes guitar output and displays note name, ±50 cent needle meter, and a pitch-deviation strobe-style indicator bar (クロマチックチューナーは出力をミュートし、音名・±50セント針式メーター・音程偏差に応じたストロボ風インジケーターを表示します). Turn **Enc2** to adjust A4 reference (`425.0–455.0 Hz` in `0.1 Hz` steps, default `440.0 Hz`, persisted).
 
 ---
@@ -84,7 +84,7 @@ Amp-like sympathetic feedback model with 3 prime delay lines, in-loop tone shapi
 | Rise | 0.1 – 10.0 s | 3.0 s |
 | Return | 50 – 2,000 ms | 50 ms |
 | Mix | 0 – 100 % | 100 % |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ### 2. Pitch Bend
 Momentary whammy-style pitch sweep with real-time red progress bar and semitone (`NOW`) readout.
@@ -96,7 +96,7 @@ Momentary whammy-style pitch sweep with real-time red progress bar and semitone 
 | Return | 10 – 2,000 ms | 200 ms |
 | Mix | 0 – 100 % | 100 % |
 | Curve | -100 – +100 % (0 = linear) | 0 % |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ### 3. Freq Shifter (Frequency Shifter / 周波数シフター)
 Hilbert-transform single-sideband frequency shifter for metallic, ring-mod, and sci-fi sweeps.
@@ -108,7 +108,7 @@ Hilbert-transform single-sideband frequency shifter for metallic, ring-mod, and 
 | Return | 10 – 2,000 ms | 150 ms |
 | Feedback | 0 – 95 % | 20 % |
 | Mix | 0 – 100 % | 100 % |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ### 4. Glitch Repeater (Stutter / Reverse / Freeze / Scatter)
 Momentary micro-looper and chord freezer with speed pitch-shift, jitter, and feedback decay.
@@ -125,7 +125,7 @@ Momentary micro-looper and chord freezer with speed pitch-shift, jitter, and fee
 | Decay | 0 – 100 % | 100 % |
 | Dry | 0 – 100 % | 0 % |
 | Wet | 0 – 100 % | 100 % |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ### 5. Slicer
 16-step rhythmic gate with live step visualizer.
@@ -136,7 +136,7 @@ Momentary micro-looper and chord freezer with speed pitch-shift, jitter, and fee
 | Clock | BPM / ms | BPM |
 | BPM | 40 – 300 (Clock = BPM) | 120 |
 | Time | 10 – 2,000 ms (Clock = ms, 1/4-note duration) | 500 ms |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ### 6. Retrorizer (Radio / Lo-Fi + Tape Warble)
 Band-limited radio/phone voice, asymmetric saturation, bit/sample-rate crush, optional dual-LFO wow & flutter tape warble, subtle tape dropouts, and smooth `Off Time` fade-out to dry with real-time yellow fill animation.
@@ -153,7 +153,7 @@ Band-limited radio/phone voice, asymmetric saturation, bit/sample-rate crush, op
 | Dropout | 0 – 100 % | 0 % |
 | Mix | 0 – 100 % | 100 % |
 | Off Time | OFF (0) / 0.1 – 20.0 s | OFF |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ### 7. Tape Stop
 Turntable/tape deceleration with **Stop** (instant recovery), **Stop/Start** (spin-up recovery on OFF at any timing), **Bounce**, and **Half-Speed** modes, with real-time purple fill animation.
@@ -165,7 +165,7 @@ Turntable/tape deceleration with **Stop** (instant recovery), **Stop/Start** (sp
 | Start Time | 0 – 2,000 ms (0 = instant / Stop Time fallback in Stop/Start) | 200 ms |
 | Curve | -100 – +100 % | 0 % |
 | Mix | 0 – 100 % | 100 % |
-| Level | -24 – +12 dB | 0 dB |
+| Level | -24.0 – +12.0 dB (0.1 dB step) | 0.0 dB |
 
 ---
 
