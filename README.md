@@ -150,7 +150,7 @@ Band-limited radio/phone voice, asymmetric saturation, bit/sample-rate crush, op
 | Rate | 0.2 – 8.0 Hz | 1.5 Hz |
 | Dropout | 0 – 100 % | 0 % |
 | Mix | 0 – 100 % | 100 % |
-| Off Time | OFF (0) / 1 – 4,000 ms | OFF |
+| Off Time | OFF (0) / 0.1 – 20.0 s | OFF |
 | Level | -24 – +12 dB | 0 dB |
 
 ### 7. Tape Stop

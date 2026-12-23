@@ -66,7 +66,7 @@ public:
         warble_rate_hz_ = clamp_f(warble_rate_hz, 0.2f, 8.0f);
         dropout_ = clamp_f(dropout_percent, 0.0f, 100.0f) * 0.01f;
         mix_ = clamp_f(mix_percent, 0.0f, 100.0f) * 0.01f;
-        off_time_ms_ = clamp_f(off_time_ms, 0.0f, 4000.0f);
+        off_time_ms_ = clamp_f(off_time_ms, 0.0f, 20000.0f);
         update_derived();
     }
 

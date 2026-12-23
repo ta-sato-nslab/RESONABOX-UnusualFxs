@@ -106,7 +106,7 @@ int main()
     assert(on && off && advanced);
 
     // Test Retrorizer Off Time telemetry (words[4] = retro_progress 0..1000).
-    send_atomic(kRetroOffTime, 200);
+    send_atomic(kRetroOffTime, 2); // 2 tenths = 0.2 s = 200 ms
     module->set_param(state.data(), kWirePerformance, float(1 << kEffectRetrorizer));
     for (int block = 0; block < 20; ++block) module->process(state.data(), inputs, outputs, 64);
     module->ui_draw(state.data(), &telemetry_ui);

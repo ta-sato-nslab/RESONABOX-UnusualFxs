@@ -201,7 +201,7 @@ constexpr ParameterSpec kParameters[] = {
     {"Rate",        2,    80,   15, "Hz"},
     {"Dropout",     0,   100,    0, "%"},
     {"Mix",         0,   100,  100, "%"},
-    {"Off Time",    0,  4000,    0, "ms"},
+    {"Off Time",    0,   200,    0, "s"},
     {"Level",     -24,    12,    0, "dB"},
 
     // Tape Stop

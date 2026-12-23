@@ -813,7 +813,7 @@ void format_value(State &s, Parameter id, char *out, unsigned size)
         break;
     case kRetroOffTime:
         if (value == 0) s.p->format(out, size, "OFF");
-        else s.p->format(out, size, "%d ms", value);
+        else s.p->format(out, size, "%d.%d s", value / 10, value % 10);
         break;
     case kRetroWarbleRate:
         s.p->format(out, size, "%d.%d Hz", value / 10, value % 10);

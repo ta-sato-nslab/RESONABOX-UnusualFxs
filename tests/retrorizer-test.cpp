@@ -242,6 +242,12 @@ int main() {
         check(r.progress() == 0.0f, "off_time_ms=500ms reaches 0.0 cleanly");
         const float dry_check = r.process(0.42f, false);
         check(std::fabs(dry_check - 0.42f) < 1e-6f, "gradual off returns to exact dry at 0");
+
+        // Long release (off_time_ms = 20000 ms = 20.0 s): after 2.0 s (96000 samples) progress should be ~0.90.
+        r.configure(Retrorizer::kBandRadio, 300.0f, 3200.0f, 25.0f, 0.0f, 0.0f, 1.5f, 0.0f, 100.0f, 20000.0f);
+        for (int i = 0; i < 480; ++i) r.process(0.5f, true);
+        for (int i = 0; i < 96000; ++i) r.process(0.5f, false);
+        check(std::fabs(r.progress() - 0.9f) < 0.01f, "off_time_ms=20000ms supports full 20.0s release");
     }
 
     // 9. NaN / Inf / extreme amplitude resilience across all band presets.

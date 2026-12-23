@@ -157,7 +157,7 @@ void draw_text(void *, int32_t x, int32_t y, uint32_t, uint16_t color, const cha
     if (std::strcmp(value, "NOW -6.0 st") == 0) shows_bend = true;
     if (std::strcmp(value, "3.0 s") == 0) saw_fb_rise_30s = true;
     if (std::strcmp(value, "OFF") == 0 && y >= 37) saw_retro_off_off = true;
-    if (std::strcmp(value, "250 ms") == 0 && y >= 37) saw_retro_off_ms = true;
+    if (std::strcmp(value, "2.5 s") == 0 && y >= 37) saw_retro_off_ms = true;
     if (std::strcmp(value, "! INPUT PEAK !  LOWER INPUT LEVEL") == 0) saw_input_peak_text = true;
     if (x == 8 && y == 7 && std::strcmp(value, "CHAIN") == 0) shows_chain = true;
     if (std::strcmp(value, "LOCKED") == 0) {
@@ -407,13 +407,13 @@ void test_scrolling_and_new_effects(const resona_app *app, void *state, resona_p
     assert(saw_scroll_up && saw_scroll_down);
     gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 2, 200);
     assert(logical_values[kRetroWarbleRate] == 17);
-    // Scroll to Off Time (row 9): default 0 renders as "OFF", 250 renders as "250 ms".
+    // Scroll to Off Time (row 9): default 0 renders as "OFF", 25 renders as "2.5 s".
     gesture(app, state, RESONA_INPUT_SELECTOR, RESONA_EVENT_TURN, 3); // Off Time (row 9)
     saw_retro_off_off = saw_retro_off_ms = false;
     app->frame(state, 16);
     assert(saw_retro_off_off);
-    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 250, 250);
-    assert(logical_values[kRetroOffTime] == 250);
+    gesture(app, state, RESONA_INPUT_CUSTOMIZE, RESONA_EVENT_TURN, 25, 250);
+    assert(logical_values[kRetroOffTime] == 25);
     app->frame(state, 16);
     assert(saw_retro_off_ms);
 

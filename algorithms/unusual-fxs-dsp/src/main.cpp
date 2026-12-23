@@ -128,7 +128,7 @@ void apply_effect_config(State &s, int eff) {
                                    v[kRetroWarbleDepth],
                                    v[kRetroWarbleRate] * 0.1f,
                                    v[kRetroDropout], v[kRetroMix],
-                                   v[kRetroOffTime]);
+                                   v[kRetroOffTime] * 100.0f);
             s.gains[kEffectRetrorizer] = resona_db_to_lin(v[kRetroLevel]);
             break;
         case kEffectTapeStop:
